@@ -1,0 +1,72 @@
+name: "resnet18_edge_vision"
+# Representative ResNet-18 stages (INT8 weights/activations) + ISP frontend
+layers:
+  - name: "isp_demosaic"
+    op_type: "pool"
+    target_kind: "VPU"
+    weight_bytes: 0
+    input_bytes: 16384
+    output_bytes: 16384
+    macs: 262144
+    slave_act: "SRAM"
+  - name: "conv1_7x7"
+    op_type: "conv2d"
+    target_kind: "CIM"
+    weight_bytes: 9408
+    input_bytes: 16384
+    output_bytes: 32768
+    macs: 1180000
+    slave_weight: "DRAM"
+    slave_act: "SRAM"
+  - name: "bn_relu_pool1"
+    op_type: "rmsnorm"
+    target_kind: "VPU"
+    weight_bytes: 0
+    input_bytes: 32768
+    output_bytes: 16384
+    macs: 131072
+    slave_act: "SRAM"
+  - name: "layer1_conv1"
+    op_type: "conv2d"
+    target_kind: "CIM"
+    weight_bytes: 36864
+    input_bytes: 16384
+    output_bytes: 16384
+    macs: 1850000
+    slave_weight: "DRAM"
+    slave_act: "SRAM"
+  - name: "layer2_conv1"
+    op_type: "conv2d"
+    target_kind: "CIM"
+    weight_bytes: 147456
+    input_bytes: 16384
+    output_bytes: 8192
+    macs: 1850000
+    slave_weight: "DRAM"
+    slave_act: "SRAM"
+  - name: "layer3_conv1"
+    op_type: "conv2d"
+    target_kind: "CIM"
+    weight_bytes: 589824
+    input_bytes: 8192
+    output_bytes: 4096
+    macs: 1850000
+    slave_weight: "DRAM"
+    slave_act: "SRAM"
+  - name: "layer4_conv1"
+    op_type: "conv2d"
+    target_kind: "CIM"
+    weight_bytes: 1179648
+    input_bytes: 4096
+    output_bytes: 2048
+    macs: 1850000
+    slave_weight: "DRAM"
+    slave_act: "SRAM"
+  - name: "global_avgpool_fc"
+    op_type: "softmax"
+    target_kind: "VPU"
+    weight_bytes: 0
+    input_bytes: 2048
+    output_bytes: 1024
+    macs: 512000
+    slave_act: "SRAM"

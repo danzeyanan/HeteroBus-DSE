@@ -1,0 +1,11 @@
+# Default uncalibrated weights (strictly dimensionless Normalized Hardware Cost Proxy)
+unit_label: "Normalized Hardware Cost Proxy"
+topology_shared: 1.0
+topology_hierarchical: 1.45
+topology_crossbar: 2.60
+width_ref_bits: 128.0
+freq_ref_mhz: 1000.0
+freq_exponent: 1.4
+fifo_kbit_weight: 0.015
+split_rw_multiplier: 1.25
+cim_mb_weight: 1.2

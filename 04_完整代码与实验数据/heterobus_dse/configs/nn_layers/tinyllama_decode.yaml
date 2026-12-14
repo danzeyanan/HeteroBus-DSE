@@ -1,0 +1,80 @@
+name: "tinyllama_1.1b_decode_block"
+reuse_steps: 16
+# Representative Edge-LLM Decode Transformer Block (INT4/INT8 quantized, batch=1, seq=1)
+layers:
+  - name: "token_sched_ctrl"
+    op_type: "ctrl"
+    target_kind: "CPU"
+    weight_bytes: 0
+    input_bytes: 256
+    output_bytes: 256
+    macs: 4096
+    slave_act: "SRAM"
+  - name: "pre_attn_rmsnorm"
+    op_type: "rmsnorm"
+    target_kind: "VPU"
+    weight_bytes: 0
+    input_bytes: 4096
+    output_bytes: 4096
+    macs: 16384
+    slave_act: "SRAM"
+  - name: "qkv_proj"
+    op_type: "linear"
+    target_kind: "CIM"
+    weight_bytes: 524288
+    input_bytes: 4096
+    output_bytes: 6144
+    macs: 524288
+    slave_weight: "DRAM"
+    slave_act: "SRAM"
+  - name: "rope_and_kv_attn"
+    op_type: "softmax"
+    target_kind: "VPU"
+    weight_bytes: 0
+    input_bytes: 16384
+    output_bytes: 4096
+    macs: 131072
+    slave_act: "DRAM"
+  - name: "o_proj"
+    op_type: "linear"
+    target_kind: "CIM"
+    weight_bytes: 262144
+    input_bytes: 4096
+    output_bytes: 4096
+    macs: 262144
+    slave_weight: "DRAM"
+    slave_act: "SRAM"
+  - name: "post_attn_rmsnorm"
+    op_type: "rmsnorm"
+    target_kind: "VPU"
+    weight_bytes: 0
+    input_bytes: 4096
+    output_bytes: 4096
+    macs: 16384
+    slave_act: "SRAM"
+  - name: "ffn_gate_up_proj"
+    op_type: "linear"
+    target_kind: "CIM"
+    weight_bytes: 1048576
+    input_bytes: 4096
+    output_bytes: 11264
+    macs: 1048576
+    slave_weight: "DRAM"
+    slave_act: "SRAM"
+  - name: "swiglu_vpu"
+    op_type: "rmsnorm"
+    target_kind: "VPU"
+    weight_bytes: 0
+    input_bytes: 11264
+    output_bytes: 5632
+    macs: 32768
+    slave_act: "SRAM"
+  - name: "ffn_down_proj"
+    op_type: "linear"
+    target_kind: "CIM"
+    weight_bytes: 524288
+    input_bytes: 5632
+    output_bytes: 4096
+    macs: 524288
+    slave_weight: "DRAM"
+    slave_act: "SRAM"

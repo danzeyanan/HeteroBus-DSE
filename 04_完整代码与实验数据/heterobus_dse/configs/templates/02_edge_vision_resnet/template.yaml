@@ -1,0 +1,65 @@
+name: "02_edge_vision_resnet"
+description: "Edge Vision ISP + ResNet-18 heterogeneous SoC template"
+nn_layers_file: "configs/nn_layers/resnet18.yaml"
+architecture:
+  topology: "shared_bus"
+  tlm_mode: "TLM_AT"
+  bus_width_bits: 128
+  bus_freq_mhz: 1000.0
+  split_rw_channels: true
+  arbiter: "RR"
+  ingress_fifo_depth: 8
+  max_burst_beats: 16
+  bridge:
+    local_width_bits: 64
+    local_freq_mhz: 500.0
+    cdc_sync_cycles: 2
+    store_and_forward: true
+    local_masters: ["CPU"]
+  masters:
+    - id: "CPU"
+      kind: "CPU"
+      priority: 12
+      weight: 2
+      qos: 14
+      tdma_slot_cycles: 8
+      max_outstanding: 4
+    - id: "VPU"
+      kind: "VPU"
+      priority: 6
+      weight: 4
+      qos: 8
+      tdma_slot_cycles: 16
+      max_outstanding: 8
+    - id: "CIM"
+      kind: "CIM"
+      priority: 4
+      weight: 8
+      qos: 6
+      tdma_slot_cycles: 24
+      max_outstanding: 8
+      cim_macro:
+        array_rows: 256
+        array_cols: 256
+        weight_bits: 8
+        act_bits: 8
+        adc_cycles_per_step: 2
+        num_macros: 4
+        macro_freq_mhz: 500.0
+  slaves:
+    - id: "SRAM"
+      kind: "SimpleSRAM"
+      base_addr: 0
+      size_bytes: 33554432
+      read_latency_ns: 8.0
+      write_latency_ns: 10.0
+    - id: "DRAM"
+      kind: "BankedDRAM"
+      base_addr: 33554432
+      size_bytes: 134217728
+      num_banks: 8
+      row_size_bytes: 4096
+      page_policy: "open_page"
+      t_rp_ns: 14.0
+      t_rcd_ns: 14.0
+      t_cas_ns: 14.0

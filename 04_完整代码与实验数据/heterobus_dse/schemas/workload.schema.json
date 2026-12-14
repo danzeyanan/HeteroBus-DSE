@@ -1,0 +1,118 @@
+{
+  "$defs": {
+    "TaskNode": {
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "master_id": {
+          "minLength": 1,
+          "title": "Master Id",
+          "type": "string"
+        },
+        "slave_id": {
+          "minLength": 1,
+          "title": "Slave Id",
+          "type": "string"
+        },
+        "op": {
+          "default": "READ",
+          "enum": [
+            "READ",
+            "WRITE"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "base_addr": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Base Addr",
+          "type": "integer"
+        },
+        "total_bytes": {
+          "default": 256,
+          "maximum": 67108864,
+          "minimum": 1,
+          "title": "Total Bytes",
+          "type": "integer"
+        },
+        "compute_time_ns": {
+          "default": 0.0,
+          "maximum": 100000000.0,
+          "minimum": 0.0,
+          "title": "Compute Time Ns",
+          "type": "number"
+        },
+        "qos": {
+          "anyOf": [
+            {
+              "maximum": 15,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qos"
+        },
+        "deps": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Deps",
+          "type": "array"
+        },
+        "tag": {
+          "default": "normal",
+          "enum": [
+            "normal",
+            "cim_weight_reload",
+            "cim_activation",
+            "vpu_stream",
+            "cpu_ctrl"
+          ],
+          "title": "Tag",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "master_id",
+        "slave_id"
+      ],
+      "title": "TaskNode",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "name": {
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/$defs/TaskNode"
+      },
+      "minItems": 1,
+      "title": "Tasks",
+      "type": "array"
+    }
+  },
+  "required": [
+    "name",
+    "tasks"
+  ],
+  "title": "WorkloadSpec",
+  "type": "object"
+}

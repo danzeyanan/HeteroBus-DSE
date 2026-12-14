@@ -1,0 +1,43 @@
+name: "01_minimal_sanity"
+description: "Single-master zero-contention sanity & 0-ps parity verification template"
+architecture:
+  topology: "shared_bus"
+  tlm_mode: "TLM_AT"
+  bus_width_bits: 128
+  bus_freq_mhz: 1000.0
+  split_rw_channels: true
+  arbiter: "RR"
+  ingress_fifo_depth: 8
+  max_burst_beats: 16
+  masters:
+    - id: "CPU"
+      kind: "CPU"
+      priority: 10
+      weight: 1
+      qos: 12
+      max_outstanding: 1
+  slaves:
+    - id: "SRAM"
+      kind: "SimpleSRAM"
+      base_addr: 0
+      size_bytes: 16777216
+      read_latency_ns: 10.0
+      write_latency_ns: 12.0
+workload:
+  name: "minimal_rw_sanity"
+  tasks:
+    - id: "rd_1"
+      master_id: "CPU"
+      slave_id: "SRAM"
+      op: "READ"
+      base_addr: 0
+      total_bytes: 256
+      compute_time_ns: 0.0
+    - id: "wr_1"
+      master_id: "CPU"
+      slave_id: "SRAM"
+      op: "WRITE"
+      base_addr: 3968
+      total_bytes: 256
+      compute_time_ns: 0.0
+      deps: ["rd_1"]

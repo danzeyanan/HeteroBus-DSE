@@ -1,0 +1,396 @@
+#include <gtest/gtest.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <cmath>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+#include <systemc>
+
+#include "heterobus/arbiters/arbiter_base.hpp"
+#include "heterobus/config/spec_types.hpp"
+#include "heterobus/engine/sc_simulation_runner.hpp"
+#include "heterobus/targets/memory_target.hpp"
+
+using namespace heterobus;
+
+namespace {
+
+// Helper: execute a SystemC simulation inside a clean forked child so multiple
+// SystemC GTest cases never collide on sc_simcontext.
+nlohmann::json run_sim_forked(const SimulationRequest& req) {
+    int pipefd[2];
+    EXPECT_EQ(pipe(pipefd), 0);
+    pid_t pid = fork();
+    EXPECT_GE(pid, 0);
+    if (pid == 0) {
+        close(pipefd[0]);
+        auto res = run_systemc_simulation(req);
+        std::string s = res.dump();
+        ssize_t written = write(pipefd[1], s.data(), s.size());
+        (void)written;
+        close(pipefd[1]);
+        _exit(0);
+    }
+    close(pipefd[1]);
+    std::string out;
+    char buf[4096];
+    ssize_t n = 0;
+    while ((n = read(pipefd[0], buf, sizeof(buf))) > 0) {
+        out.append(buf, static_cast<size_t>(n));
+    }
+    close(pipefd[0]);
+    int st = 0;
+    waitpid(pid, &st, 0);
+    EXPECT_TRUE(WIFEXITED(st));
+    EXPECT_EQ(WEXITSTATUS(st), 0);
+    return nlohmann::json::parse(out);
+}
+
+}  // namespace
+
+TEST(Axi4Split4KbTest, SplitsAcross4KbBoundaryAndConservesBytes) {
+    // Start 128 bytes before 4KB boundary, transfer 512 bytes on 16-byte bus, max 16 beats (256B)
+    auto chunks = split_axi4_bursts(3968, 512, 16, 16);
+    ASSERT_EQ(chunks.size(), 3u);
+    EXPECT_EQ(chunks[0].addr, 3968u);
+    EXPECT_EQ(chunks[0].size_bytes, 128u);
+    EXPECT_EQ(chunks[0].n_beats, 8u);
+    EXPECT_EQ(chunks[1].addr, 4096u);
+    EXPECT_EQ(chunks[1].size_bytes, 256u);
+    EXPECT_EQ(chunks[1].n_beats, 16u);
+    EXPECT_EQ(chunks[2].addr, 4352u);
+    EXPECT_EQ(chunks[2].size_bytes, 128u);
+    EXPECT_EQ(chunks[2].n_beats, 8u);
+
+    uint64_t total = 0;
+    for (const auto& c : chunks) {
+        total += c.size_bytes;
+        EXPECT_LE((c.addr % 4096ULL) + c.size_bytes, 4096ULL);
+    }
+    EXPECT_EQ(total, 512u);
+}
+
+TEST(DrRArbiterFairnessTest, VariableBurstBandwidthErrorUnder1Percent) {
+    std::vector<MasterSpec> masters(2);
+    masters[0].id = "M0";
+    masters[0].weight = 1;
+    masters[1].id = "M1";
+    masters[1].weight = 1;
+
+    auto arb = create_arbiter("DRR", masters, 256, 32);
+    // M0 sends 64B bursts, M1 sends 512B bursts
+    uint64_t bytes_served[2] = {0, 0};
+    for (int step = 0; step < 2000; ++step) {
+        std::vector<ArbRequest> cands = {
+            {0, 0, 1, 1, 4, 64, 0},
+            {1, 1, 1, 1, 4, 512, 0},
+        };
+        int w = arb->select(cands, static_cast<uint64_t>(step) * 1000ULL, 1000ULL);
+        ASSERT_GE(w, 0);
+        bytes_served[cands[w].master_idx] += cands[w].bytes;
+    }
+    double ratio = static_cast<double>(bytes_served[0]) / static_cast<double>(bytes_served[1]);
+    EXPECT_NEAR(ratio, 1.0, 0.01);
+}
+
+TEST(Axi4QosAgingTest, LowQosRequestNotStarvedAfterAging) {
+    std::vector<MasterSpec> masters(2);
+    masters[0].id = "HIGH";
+    masters[1].id = "LOW";
+    auto arb = create_arbiter("AXI4_QOS", masters, 256, 10);
+
+    // At t=0, HIGH (qos=12) beats LOW (qos=2)
+    std::vector<ArbRequest> cands = {
+        {0, 0, 1, 1, 12, 64, 0},
+        {1, 1, 1, 1, 2, 64, 0},
+    };
+    EXPECT_EQ(arb->select(cands, 0, 1000), 0);
+
+    // After 110 cycles (aging_cycles=10 -> +11 boost => eff_qos = 13 > 12), LOW wins
+    cands[0].enqueue_ps = 110000; EXPECT_EQ(arb->select(cands, 110000, 1000), 1);
+}
+
+TEST(BankedDramRowConflictTest, OpenPageHitVsConflictTiming) {
+    SimulationRequest req;
+    req.architecture.bus_width_bits = 128;
+    req.architecture.bus_freq_mhz = 1000.0;
+    req.architecture.max_burst_beats = 4;
+
+    MasterSpec m;
+    m.id = "CPU";
+    m.kind = "CPU";
+    m.max_outstanding = 1;
+    req.architecture.masters.push_back(m);
+
+    SlaveSpec dram;
+    dram.id = "DRAM";
+    dram.kind = "BankedDRAM";
+    dram.base_addr = 0;
+    dram.size_bytes = 64ULL * 1024ULL * 1024ULL;
+    dram.num_banks = 4;
+    dram.row_size_bytes = 4096;
+    dram.page_policy = "open_page";
+    dram.t_rp_ns = 14.0;
+    dram.t_rcd_ns = 14.0;
+    dram.t_cas_ns = 14.0;
+    req.architecture.slaves.push_back(dram);
+
+    // Access 1: Bank 0 Row 0 (cold -> 28ns)
+    // Access 2: Bank 0 Row 0 (hit -> 14ns)
+    // Access 3: Bank 0 Row 1 (addr = 4*4096 = 16384 -> conflict -> 42ns)
+    req.workload.name = "dram_test";
+    req.workload.tasks = {
+        {"t0", "CPU", "DRAM", "READ", 0, 64, 0.0, 4, {}, "normal"},
+        {"t1", "CPU", "DRAM", "READ", 64, 64, 0.0, 4, {"t0"}, "normal"},
+        {"t2", "CPU", "DRAM", "READ", 16384, 64, 0.0, 4, {"t1"}, "normal"},
+    };
+    req.options.record_tx_details = true;
+
+    auto res = run_sim_forked(req);
+    EXPECT_EQ(res.at("status"), "ok");
+    EXPECT_EQ(res.at("dram_row_hits").get<uint64_t>(), 1u);
+    EXPECT_EQ(res.at("dram_row_conflicts").get<uint64_t>(), 1u);
+    const auto& txs = res.at("tx_records");
+    ASSERT_EQ(txs.size(), 3u);
+    EXPECT_EQ(txs[0].at("target_ps").get<uint64_t>(), 28000u);
+    EXPECT_EQ(txs[1].at("target_ps").get<uint64_t>(), 14000u);
+    EXPECT_EQ(txs[2].at("target_ps").get<uint64_t>(), 42000u);
+}
+
+TEST(Axi4ReadWriteAsymmetryTest, ExactZeroPsParityWithAnalyticalFormula) {
+    SimulationRequest req;
+    req.architecture.topology = "shared_bus";
+    req.architecture.tlm_mode = "TLM_AT";
+    req.architecture.bus_width_bits = 128;  // 16 bytes/beat
+    req.architecture.bus_freq_mhz = 1000.0; // 1000 ps/cycle
+    req.architecture.c_arb_cycles = 1;
+    req.architecture.c_addr_cycles = 1;
+    req.architecture.c_bresp_cycles = 1;
+    req.architecture.max_burst_beats = 16;
+
+    MasterSpec m;
+    m.id = "CPU";
+    m.kind = "CPU";
+    m.max_outstanding = 1;
+    req.architecture.masters.push_back(m);
+
+    SlaveSpec sram;
+    sram.id = "SRAM";
+    sram.kind = "SimpleSRAM";
+    sram.base_addr = 0;
+    sram.size_bytes = 1024 * 1024;
+    sram.read_latency_ns = 10.0;  // 10000 ps
+    sram.write_latency_ns = 12.0; // 12000 ps
+    req.architecture.slaves.push_back(sram);
+
+    // 256 bytes = 16 beats
+    // READ expected  = (1 + 1)*1000 + 10000 + 16*1000 = 28000 ps
+    // WRITE expected = (1 + 1 + 16)*1000 + 12000 + 1*1000 = 31000 ps
+    req.workload.name = "rw_asymmetry";
+    req.workload.tasks = {
+        {"rd", "CPU", "SRAM", "READ", 0, 256, 0.0, 4, {}, "normal"},
+        {"wr", "CPU", "SRAM", "WRITE", 256, 256, 0.0, 4, {"rd"}, "normal"},
+    };
+    req.options.record_tx_details = true;
+
+    auto res = run_sim_forked(req);
+    EXPECT_EQ(res.at("status"), "ok");
+    const auto& txs = res.at("tx_records");
+    ASSERT_EQ(txs.size(), 2u);
+    EXPECT_EQ(txs[0].at("latency_ps").get<uint64_t>(), 28000u);
+    EXPECT_EQ(txs[1].at("latency_ps").get<uint64_t>(), 31000u);
+    EXPECT_EQ(res.at("total_sim_time_ps").get<uint64_t>(), 59000u);
+}
+
+TEST(HierarchicalBridgeUpsizerTest, ConservesBytesAndAddsPackingLatency) {
+    SimulationRequest req;
+    req.architecture.topology = "hierarchical_bus";
+    req.architecture.tlm_mode = "TLM_AT";
+    req.architecture.bus_width_bits = 256;  // 32B backbone
+    req.architecture.bus_freq_mhz = 1000.0;
+    req.architecture.bridge.local_width_bits = 64;  // 8B local -> 4x Upsizer
+    req.architecture.bridge.local_freq_mhz = 500.0;
+    req.architecture.bridge.cdc_sync_cycles = 2;
+    req.architecture.bridge.store_and_forward = true;
+    req.architecture.bridge.local_masters = {"CPU"};
+
+    MasterSpec m;
+    m.id = "CPU";
+    m.kind = "CPU";
+    m.max_outstanding = 2;
+    req.architecture.masters.push_back(m);
+
+    SlaveSpec sram;
+    sram.id = "SRAM";
+    sram.kind = "SimpleSRAM";
+    sram.base_addr = 0;
+    sram.size_bytes = 1024 * 1024;
+    sram.read_latency_ns = 10.0;
+    req.architecture.slaves.push_back(sram);
+
+    req.workload.name = "bridge_upsizer";
+    req.workload.tasks = {
+        {"t0", "CPU", "SRAM", "READ", 0, 128, 0.0, 4, {}, "normal"},
+    };
+    req.options.record_tx_details = true;
+
+    auto res = run_sim_forked(req);
+    EXPECT_EQ(res.at("status"), "ok");
+    EXPECT_EQ(res.at("total_bytes").get<uint64_t>(), 128u);
+    EXPECT_GT(res.at("bridge_pack_cycles").get<uint64_t>(), 0u);
+    EXPECT_GT(res.at("tx_records")[0].at("bridge_ps").get<uint64_t>(), 0u);
+}
+
+
+TEST(TrueTdmaEmptySlotWasteTest, NonWorkConservingEmptySlotWaitsAndCountsWaste) {
+    SimulationRequest req;
+    req.architecture.topology = "shared_bus";
+    req.architecture.tlm_mode = "TLM_AT";
+    req.architecture.arbiter = "TDMA";
+    req.architecture.bus_width_bits = 128;
+    req.architecture.bus_freq_mhz = 1000.0;  // 1000 ps/cycle
+    req.architecture.split_rw_channels = true;
+
+    // Master 0 owns cycles [0..19] (20 cycles) but has NO tasks!
+    // Master 1 owns cycles [20..39] (20 cycles) and issues a READ at t=0.
+    // True non-work-conserving TDMA MUST waste Master 0's 20-cycle slot before granting Master 1!
+    MasterSpec m0;
+    m0.id = "M0_IDLE";
+    m0.kind = "CPU";
+    m0.tdma_slot_cycles = 20;
+    m0.max_outstanding = 2;
+    MasterSpec m1;
+    m1.id = "M1_ACTIVE";
+    m1.kind = "VPU";
+    m1.tdma_slot_cycles = 20;
+    m1.max_outstanding = 2;
+    req.architecture.masters = {m0, m1};
+
+    SlaveSpec sram;
+    sram.id = "SRAM";
+    sram.kind = "SimpleSRAM";
+    sram.base_addr = 0;
+    sram.size_bytes = 1024 * 1024;
+    sram.read_latency_ns = 10.0;
+    req.architecture.slaves = {sram};
+
+    req.workload.name = "tdma_empty_slot";
+    req.workload.tasks = {
+        {"t0", "M1_ACTIVE", "SRAM", "READ", 0, 64, 0.0, 4, {}, "normal"},
+    };
+    req.options.record_tx_details = true;
+
+    auto res = run_sim_forked(req);
+    EXPECT_EQ(res.at("status"), "ok");
+    EXPECT_GE(res.at("tdma_wasted_cycles").get<uint64_t>(), 20u);
+    ASSERT_EQ(res.at("tx_records").size(), 1u);
+    // Master 1 waited at least 20 cycles (20000 ps) for M0's empty slot
+    EXPECT_GE(res.at("tx_records")[0].at("contention_ps").get<uint64_t>(), 20000u);
+}
+
+TEST(SplitRwFalseMutexTest, HalfDuplexBusSerializesReqAndResp) {
+    auto build_req = [](bool split_rw) {
+        SimulationRequest req;
+        req.architecture.topology = "shared_bus";
+        req.architecture.tlm_mode = "TLM_AT";
+        req.architecture.arbiter = "RR";
+        req.architecture.bus_width_bits = 128;
+        req.architecture.bus_freq_mhz = 1000.0;
+        req.architecture.max_burst_beats = 16;
+        req.architecture.split_rw_channels = split_rw;
+
+        MasterSpec m0;
+        m0.id = "M0";
+        m0.kind = "VPU";
+        m0.max_outstanding = 4;
+        MasterSpec m1;
+        m1.id = "M1";
+        m1.kind = "CIM";
+        m1.max_outstanding = 4;
+        req.architecture.masters = {m0, m1};
+
+        SlaveSpec sram;
+        sram.id = "SRAM";
+        sram.kind = "SimpleSRAM";
+        sram.base_addr = 0;
+        sram.size_bytes = 1024 * 1024;
+        sram.read_latency_ns = 10.0;
+        sram.write_latency_ns = 10.0;
+        req.architecture.slaves = {sram};
+
+        // Concurrent READ + WRITE streams: split_rw=false must serialize req & resp on 1 bus!
+        req.workload.name = "split_rw_mutex";
+        req.workload.tasks = {
+            {"r0", "M0", "SRAM", "READ", 0, 2048, 0.0, 4, {}, "normal"},
+            {"w0", "M1", "SRAM", "WRITE", 4096, 2048, 0.0, 4, {}, "normal"},
+        };
+        return req;
+    };
+
+    auto res_split = run_sim_forked(build_req(true));
+    auto res_half = run_sim_forked(build_req(false));
+    EXPECT_EQ(res_split.at("status"), "ok");
+    EXPECT_EQ(res_half.at("status"), "ok");
+    EXPECT_GT(
+        res_half.at("total_sim_time_ps").get<uint64_t>(),
+        res_split.at("total_sim_time_ps").get<uint64_t>());
+    EXPECT_GT(res_half.at("bus_utilization").get<double>(), 0.0);
+    EXPECT_LE(res_half.at("bus_utilization").get<double>(), 1.0);
+}
+
+TEST(QuadrantWallClockConservationTest, MultiOutstandingNeverInflatesWallTime) {
+    auto build_req = [](int max_out) {
+        SimulationRequest req;
+        req.architecture.topology = "shared_bus";
+        req.architecture.tlm_mode = "TLM_AT";
+        req.architecture.bus_width_bits = 128;
+        req.architecture.bus_freq_mhz = 1000.0;
+        req.architecture.max_burst_beats = 16;
+
+        MasterSpec m0;
+        m0.id = "CIM";
+        m0.kind = "CIM";
+        m0.max_outstanding = max_out;
+        req.architecture.masters = {m0};
+
+        SlaveSpec sram;
+        sram.id = "SRAM";
+        sram.kind = "SimpleSRAM";
+        sram.base_addr = 0;
+        sram.size_bytes = 1024 * 1024;
+        sram.read_latency_ns = 20.0;
+        req.architecture.slaves = {sram};
+
+        req.workload.name = "quad_wall_test";
+        req.workload.tasks = {
+            {"t0", "CIM", "SRAM", "READ", 0, 4096, 100.0, 4, {}, "normal"},
+        };
+        return req;
+    };
+
+    auto r1 = run_sim_forked(build_req(1));
+    auto r8 = run_sim_forked(build_req(8));
+    for (const auto& res : {r1, r8}) {
+        uint64_t sim_ps = res.at("total_sim_time_ps").get<uint64_t>();
+        const auto& m = res.at("masters").at("CIM");
+        uint64_t wall_sum = m.at("compute_time_ps").get<uint64_t>() +
+                            m.at("transfer_time_ps").get<uint64_t>() +
+                            m.at("contention_time_ps").get<uint64_t>() +
+                            m.at("outstanding_stall_ps").get<uint64_t>();
+        // Orthogonal wall-clock sum MUST NOT exceed total simulation wall time
+        EXPECT_LE(wall_sum, sim_ps);
+    }
+    // Pipelined M=8 finishes faster than M=1
+    EXPECT_LT(
+        r8.at("total_sim_time_ps").get<uint64_t>(),
+        r1.at("total_sim_time_ps").get<uint64_t>());
+}
+
+int sc_main(int argc, char* argv[]) {
+    ::testing::InitGoogleTest(&argc, argv);
+    return RUN_ALL_TESTS();
+}

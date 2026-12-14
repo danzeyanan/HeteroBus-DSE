@@ -1,0 +1,20 @@
+{
+  "properties": {
+    "master_overrides": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Master Overrides",
+      "type": "object"
+    },
+    "slave_overrides": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Slave Overrides",
+      "type": "object"
+    }
+  },
+  "title": "MappingSpec",
+  "type": "object"
+}

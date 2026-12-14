@@ -1,0 +1,405 @@
+{
+  "$defs": {
+    "BridgeConfig": {
+      "properties": {
+        "local_width_bits": {
+          "default": 64,
+          "enum": [
+            32,
+            64,
+            128,
+            256,
+            512
+          ],
+          "title": "Local Width Bits",
+          "type": "integer"
+        },
+        "local_freq_mhz": {
+          "default": 400.0,
+          "maximum": 3000.0,
+          "minimum": 50.0,
+          "title": "Local Freq Mhz",
+          "type": "number"
+        },
+        "cdc_sync_cycles": {
+          "default": 2,
+          "maximum": 16,
+          "minimum": 1,
+          "title": "Cdc Sync Cycles",
+          "type": "integer"
+        },
+        "store_and_forward": {
+          "default": true,
+          "title": "Store And Forward",
+          "type": "boolean"
+        },
+        "local_masters": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Local Masters",
+          "type": "array"
+        }
+      },
+      "title": "BridgeConfig",
+      "type": "object"
+    },
+    "CimMacroConfig": {
+      "properties": {
+        "array_rows": {
+          "default": 256,
+          "maximum": 4096,
+          "minimum": 32,
+          "title": "Array Rows",
+          "type": "integer"
+        },
+        "array_cols": {
+          "default": 256,
+          "maximum": 4096,
+          "minimum": 32,
+          "title": "Array Cols",
+          "type": "integer"
+        },
+        "weight_bits": {
+          "default": 8,
+          "enum": [
+            1,
+            2,
+            4,
+            8
+          ],
+          "title": "Weight Bits",
+          "type": "integer"
+        },
+        "act_bits": {
+          "default": 8,
+          "enum": [
+            4,
+            8,
+            16
+          ],
+          "title": "Act Bits",
+          "type": "integer"
+        },
+        "adc_cycles_per_step": {
+          "default": 2,
+          "maximum": 32,
+          "minimum": 1,
+          "title": "Adc Cycles Per Step",
+          "type": "integer"
+        },
+        "num_macros": {
+          "default": 4,
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Num Macros",
+          "type": "integer"
+        },
+        "macro_freq_mhz": {
+          "default": 500.0,
+          "exclusiveMinimum": 10.0,
+          "maximum": 2000.0,
+          "title": "Macro Freq Mhz",
+          "type": "number"
+        }
+      },
+      "title": "CimMacroConfig",
+      "type": "object"
+    },
+    "MasterConfig": {
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "CPU",
+            "VPU",
+            "CIM"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "priority": {
+          "default": 1,
+          "maximum": 15,
+          "minimum": 0,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "weight": {
+          "default": 1,
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Weight",
+          "type": "integer"
+        },
+        "qos": {
+          "default": 4,
+          "maximum": 15,
+          "minimum": 0,
+          "title": "Qos",
+          "type": "integer"
+        },
+        "tdma_slot_cycles": {
+          "default": 8,
+          "maximum": 1024,
+          "minimum": 1,
+          "title": "Tdma Slot Cycles",
+          "type": "integer"
+        },
+        "max_outstanding": {
+          "default": 4,
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Max Outstanding",
+          "type": "integer"
+        },
+        "cim_macro": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CimMacroConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "title": "MasterConfig",
+      "type": "object"
+    },
+    "SlaveConfig": {
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "default": "SimpleSRAM",
+          "enum": [
+            "SimpleSRAM",
+            "BankedDRAM"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "base_addr": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Base Addr",
+          "type": "integer"
+        },
+        "size_bytes": {
+          "default": 67108864,
+          "minimum": 4096,
+          "title": "Size Bytes",
+          "type": "integer"
+        },
+        "read_latency_ns": {
+          "default": 10.0,
+          "maximum": 10000.0,
+          "minimum": 0.0,
+          "title": "Read Latency Ns",
+          "type": "number"
+        },
+        "write_latency_ns": {
+          "default": 10.0,
+          "maximum": 10000.0,
+          "minimum": 0.0,
+          "title": "Write Latency Ns",
+          "type": "number"
+        },
+        "num_banks": {
+          "default": 8,
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Num Banks",
+          "type": "integer"
+        },
+        "row_size_bytes": {
+          "default": 4096,
+          "maximum": 65536,
+          "minimum": 256,
+          "title": "Row Size Bytes",
+          "type": "integer"
+        },
+        "page_policy": {
+          "default": "open_page",
+          "enum": [
+            "open_page",
+            "closed_page"
+          ],
+          "title": "Page Policy",
+          "type": "string"
+        },
+        "t_rp_ns": {
+          "default": 14.0,
+          "maximum": 200.0,
+          "minimum": 0.0,
+          "title": "T Rp Ns",
+          "type": "number"
+        },
+        "t_rcd_ns": {
+          "default": 14.0,
+          "maximum": 200.0,
+          "minimum": 0.0,
+          "title": "T Rcd Ns",
+          "type": "number"
+        },
+        "t_cas_ns": {
+          "default": 14.0,
+          "maximum": 200.0,
+          "minimum": 0.0,
+          "title": "T Cas Ns",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "SlaveConfig",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "topology": {
+      "default": "shared_bus",
+      "enum": [
+        "shared_bus",
+        "crossbar",
+        "hierarchical_bus"
+      ],
+      "title": "Topology",
+      "type": "string"
+    },
+    "tlm_mode": {
+      "default": "TLM_AT",
+      "enum": [
+        "TLM_AT",
+        "TLM_LT"
+      ],
+      "title": "Tlm Mode",
+      "type": "string"
+    },
+    "bus_width_bits": {
+      "default": 128,
+      "enum": [
+        32,
+        64,
+        128,
+        256,
+        512
+      ],
+      "title": "Bus Width Bits",
+      "type": "integer"
+    },
+    "bus_freq_mhz": {
+      "default": 1000.0,
+      "maximum": 3000.0,
+      "minimum": 50.0,
+      "title": "Bus Freq Mhz",
+      "type": "number"
+    },
+    "split_rw_channels": {
+      "default": true,
+      "title": "Split Rw Channels",
+      "type": "boolean"
+    },
+    "arbiter": {
+      "default": "RR",
+      "enum": [
+        "FP",
+        "RR",
+        "WRR",
+        "DRR",
+        "TDMA",
+        "AXI4_QOS"
+      ],
+      "title": "Arbiter",
+      "type": "string"
+    },
+    "arbiter_quantum_bytes": {
+      "default": 256,
+      "maximum": 8192,
+      "minimum": 16,
+      "title": "Arbiter Quantum Bytes",
+      "type": "integer"
+    },
+    "arbiter_aging_cycles": {
+      "default": 32,
+      "maximum": 4096,
+      "minimum": 1,
+      "title": "Arbiter Aging Cycles",
+      "type": "integer"
+    },
+    "ingress_fifo_depth": {
+      "default": 8,
+      "maximum": 128,
+      "minimum": 1,
+      "title": "Ingress Fifo Depth",
+      "type": "integer"
+    },
+    "c_arb_cycles": {
+      "default": 1,
+      "maximum": 16,
+      "minimum": 0,
+      "title": "C Arb Cycles",
+      "type": "integer"
+    },
+    "c_addr_cycles": {
+      "default": 1,
+      "maximum": 16,
+      "minimum": 1,
+      "title": "C Addr Cycles",
+      "type": "integer"
+    },
+    "c_bresp_cycles": {
+      "default": 1,
+      "maximum": 16,
+      "minimum": 1,
+      "title": "C Bresp Cycles",
+      "type": "integer"
+    },
+    "max_burst_beats": {
+      "default": 16,
+      "maximum": 256,
+      "minimum": 1,
+      "title": "Max Burst Beats",
+      "type": "integer"
+    },
+    "bridge": {
+      "$ref": "#/$defs/BridgeConfig"
+    },
+    "masters": {
+      "items": {
+        "$ref": "#/$defs/MasterConfig"
+      },
+      "minItems": 1,
+      "title": "Masters",
+      "type": "array"
+    },
+    "slaves": {
+      "items": {
+        "$ref": "#/$defs/SlaveConfig"
+      },
+      "minItems": 1,
+      "title": "Slaves",
+      "type": "array"
+    }
+  },
+  "required": [
+    "masters",
+    "slaves"
+  ],
+  "title": "ArchitectureSpec",
+  "type": "object"
+}

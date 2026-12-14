@@ -1,0 +1,273 @@
+{
+  "$defs": {
+    "MasterMetrics": {
+      "properties": {
+        "master_id": {
+          "title": "Master Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "transactions": {
+          "title": "Transactions",
+          "type": "integer"
+        },
+        "total_bytes": {
+          "title": "Total Bytes",
+          "type": "integer"
+        },
+        "throughput_gbps": {
+          "title": "Throughput Gbps",
+          "type": "number"
+        },
+        "avg_latency_ns": {
+          "title": "Avg Latency Ns",
+          "type": "number"
+        },
+        "p50_latency_ns": {
+          "title": "P50 Latency Ns",
+          "type": "number"
+        },
+        "p95_latency_ns": {
+          "title": "P95 Latency Ns",
+          "type": "number"
+        },
+        "p99_latency_ns": {
+          "title": "P99 Latency Ns",
+          "type": "number"
+        },
+        "max_latency_ns": {
+          "title": "Max Latency Ns",
+          "type": "number"
+        },
+        "compute_time_ps": {
+          "title": "Compute Time Ps",
+          "type": "integer"
+        },
+        "transfer_time_ps": {
+          "title": "Transfer Time Ps",
+          "type": "integer"
+        },
+        "contention_time_ps": {
+          "title": "Contention Time Ps",
+          "type": "integer"
+        },
+        "outstanding_stall_ps": {
+          "title": "Outstanding Stall Ps",
+          "type": "integer"
+        },
+        "rho_compute": {
+          "title": "Rho Compute",
+          "type": "number"
+        },
+        "rho_transfer": {
+          "title": "Rho Transfer",
+          "type": "number"
+        },
+        "rho_contention": {
+          "title": "Rho Contention",
+          "type": "number"
+        },
+        "rho_outstanding_stall": {
+          "title": "Rho Outstanding Stall",
+          "type": "number"
+        }
+      },
+      "required": [
+        "master_id",
+        "kind",
+        "transactions",
+        "total_bytes",
+        "throughput_gbps",
+        "avg_latency_ns",
+        "p50_latency_ns",
+        "p95_latency_ns",
+        "p99_latency_ns",
+        "max_latency_ns",
+        "compute_time_ps",
+        "transfer_time_ps",
+        "contention_time_ps",
+        "outstanding_stall_ps",
+        "rho_compute",
+        "rho_transfer",
+        "rho_contention",
+        "rho_outstanding_stall"
+      ],
+      "title": "MasterMetrics",
+      "type": "object"
+    },
+    "TxDetail": {
+      "properties": {
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "master_id": {
+          "title": "Master Id",
+          "type": "string"
+        },
+        "slave_id": {
+          "title": "Slave Id",
+          "type": "string"
+        },
+        "op": {
+          "title": "Op",
+          "type": "string"
+        },
+        "addr": {
+          "title": "Addr",
+          "type": "integer"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "beats": {
+          "title": "Beats",
+          "type": "integer"
+        },
+        "issue_ps": {
+          "title": "Issue Ps",
+          "type": "integer"
+        },
+        "complete_ps": {
+          "title": "Complete Ps",
+          "type": "integer"
+        },
+        "latency_ps": {
+          "title": "Latency Ps",
+          "type": "integer"
+        },
+        "contention_ps": {
+          "title": "Contention Ps",
+          "type": "integer"
+        },
+        "target_ps": {
+          "title": "Target Ps",
+          "type": "integer"
+        },
+        "bridge_ps": {
+          "title": "Bridge Ps",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task_id",
+        "master_id",
+        "slave_id",
+        "op",
+        "addr",
+        "bytes",
+        "beats",
+        "issue_ps",
+        "complete_ps",
+        "latency_ps",
+        "contention_ps",
+        "target_ps",
+        "bridge_ps"
+      ],
+      "title": "TxDetail",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+    },
+    "error_message": {
+      "default": "",
+      "title": "Error Message",
+      "type": "string"
+    },
+    "tlm_mode": {
+      "default": "TLM_AT",
+      "title": "Tlm Mode",
+      "type": "string"
+    },
+    "total_sim_time_ps": {
+      "default": 0,
+      "title": "Total Sim Time Ps",
+      "type": "integer"
+    },
+    "wall_time_ms": {
+      "default": 0.0,
+      "title": "Wall Time Ms",
+      "type": "number"
+    },
+    "total_transactions": {
+      "default": 0,
+      "title": "Total Transactions",
+      "type": "integer"
+    },
+    "total_bytes": {
+      "default": 0,
+      "title": "Total Bytes",
+      "type": "integer"
+    },
+    "system_throughput_gbps": {
+      "default": 0.0,
+      "title": "System Throughput Gbps",
+      "type": "number"
+    },
+    "bus_utilization": {
+      "default": 0.0,
+      "title": "Bus Utilization",
+      "type": "number"
+    },
+    "bridge_pack_cycles": {
+      "default": 0,
+      "title": "Bridge Pack Cycles",
+      "type": "integer"
+    },
+    "tdma_wasted_cycles": {
+      "default": 0,
+      "title": "Tdma Wasted Cycles",
+      "type": "integer"
+    },
+    "dram_row_hits": {
+      "default": 0,
+      "title": "Dram Row Hits",
+      "type": "integer"
+    },
+    "dram_row_conflicts": {
+      "default": 0,
+      "title": "Dram Row Conflicts",
+      "type": "integer"
+    },
+    "cim_weight_reload_bytes": {
+      "default": 0,
+      "title": "Cim Weight Reload Bytes",
+      "type": "integer"
+    },
+    "cim_weight_reload_ratio": {
+      "default": 0.0,
+      "title": "Cim Weight Reload Ratio",
+      "type": "number"
+    },
+    "jains_fairness_index": {
+      "default": 1.0,
+      "title": "Jains Fairness Index",
+      "type": "number"
+    },
+    "masters": {
+      "additionalProperties": {
+        "$ref": "#/$defs/MasterMetrics"
+      },
+      "title": "Masters",
+      "type": "object"
+    },
+    "tx_records": {
+      "items": {
+        "$ref": "#/$defs/TxDetail"
+      },
+      "title": "Tx Records",
+      "type": "array"
+    }
+  },
+  "title": "SimulationResult",
+  "type": "object"
+}

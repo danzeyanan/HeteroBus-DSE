@@ -1,0 +1,31 @@
+# OS / Windows Zone metadata & editors
+*:Zone.Identifier
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+.venv/
+*.egg-info/
+
+# Local compiled SystemC toolchain & CMake build dirs
+.local/
+build/
+build_release/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+
+# Local secrets / env files
+.env
+.env.*
+*.bak

@@ -1,0 +1,133 @@
+#pragma once
+
+#include <cmath>
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+namespace heterobus {
+
+struct CimMacroSpec {
+    int array_rows = 256;
+    int array_cols = 256;
+    int weight_bits = 8;
+    int act_bits = 8;
+    int adc_cycles_per_step = 2;
+    int num_macros = 4;
+    double macro_freq_mhz = 500.0;
+};
+
+struct MasterSpec {
+    std::string id;
+    std::string kind;  // "CPU" | "VPU" | "CIM"
+    int priority = 1;
+    int weight = 1;
+    int qos = 4;
+    int tdma_slot_cycles = 8;
+    int max_outstanding = 4;
+    CimMacroSpec cim_macro;
+};
+
+struct SlaveSpec {
+    std::string id;
+    std::string kind = "SimpleSRAM";  // "SimpleSRAM" | "BankedDRAM"
+    uint64_t base_addr = 0;
+    uint64_t size_bytes = 64ULL * 1024ULL * 1024ULL;
+    double read_latency_ns = 10.0;
+    double write_latency_ns = 10.0;
+    int num_banks = 8;
+    uint64_t row_size_bytes = 4096;
+    std::string page_policy = "open_page";
+    double t_rp_ns = 14.0;
+    double t_rcd_ns = 14.0;
+    double t_cas_ns = 14.0;
+};
+
+struct BridgeSpec {
+    int local_width_bits = 64;
+    double local_freq_mhz = 400.0;
+    int cdc_sync_cycles = 2;
+    bool store_and_forward = true;
+    std::vector<std::string> local_masters;
+};
+
+struct ArchitectureSpec {
+    std::string topology = "shared_bus";  // "shared_bus" | "crossbar" | "hierarchical_bus"
+    std::string tlm_mode = "TLM_AT";      // "TLM_AT" | "TLM_LT"
+    int bus_width_bits = 128;
+    double bus_freq_mhz = 1000.0;
+    bool split_rw_channels = true;
+    std::string arbiter = "RR";  // "FP" | "RR" | "WRR" | "DRR" | "TDMA" | "AXI4_QOS"
+    int arbiter_quantum_bytes = 256;
+    int arbiter_aging_cycles = 32;
+    int ingress_fifo_depth = 8;
+    int c_arb_cycles = 1;
+    int c_addr_cycles = 1;
+    int c_bresp_cycles = 1;
+    int max_burst_beats = 16;
+    BridgeSpec bridge;
+    std::vector<MasterSpec> masters;
+    std::vector<SlaveSpec> slaves;
+
+    uint64_t clk_period_ps() const {
+        return static_cast<uint64_t>(std::llround(1000000.0 / bus_freq_mhz));
+    }
+    uint64_t beat_bytes() const { return static_cast<uint64_t>(bus_width_bits / 8); }
+};
+
+struct TaskNodeSpec {
+    std::string id;
+    std::string master_id;
+    std::string slave_id;
+    std::string op = "READ";  // "READ" | "WRITE"
+    uint64_t base_addr = 0;
+    uint64_t total_bytes = 256;
+    double compute_time_ns = 0.0;
+    int qos = -1;
+    std::vector<std::string> deps;
+    std::string tag = "normal";
+};
+
+struct WorkloadSpec {
+    std::string name;
+    std::vector<TaskNodeSpec> tasks;
+};
+
+struct MappingSpec {
+    std::unordered_map<std::string, std::string> master_overrides;
+    std::unordered_map<std::string, std::string> slave_overrides;
+};
+
+struct SimOptionsSpec {
+    std::string trace_json_path;
+    std::string vcd_path;
+    double quantum_ns = 50.0;
+    bool record_tx_details = false;
+    int max_tx_details = 256;
+};
+
+struct SimulationRequest {
+    ArchitectureSpec architecture;
+    WorkloadSpec workload;
+    MappingSpec mapping;
+    SimOptionsSpec options;
+};
+
+struct Axi4BurstChunk {
+    uint64_t addr = 0;
+    uint64_t size_bytes = 0;
+    uint64_t n_beats = 0;
+};
+
+std::vector<Axi4BurstChunk> split_axi4_bursts(
+    uint64_t base_addr,
+    uint64_t total_bytes,
+    uint64_t beat_bytes,
+    uint64_t max_burst_beats);
+
+SimulationRequest parse_simulation_request(const nlohmann::json& j);
+
+}  // namespace heterobus
