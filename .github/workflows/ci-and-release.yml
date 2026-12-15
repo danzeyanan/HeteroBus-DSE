@@ -95,28 +95,34 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Set up MSVC environment (auto-detect installed Visual Studio)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: Configure & build C++ SystemC 3.0.1 Release (MSVC Static WinFiber)
         shell: pwsh
         run: |
-          cmake -S "04_完整代码与实验数据/heterobus_dse" -B "C:\hb_build" -G "Visual Studio 17 2022" -A x64 `
+          python -m pip install --upgrade pip ninja
+          cmake -S "04_完整代码与实验数据/heterobus_dse" -B "C:\hb_build" -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
             -DHETEROBUS_ENABLE_ASAN=OFF `
             -DHETEROBUS_FETCH_DEPS=ON
-          cmake --build "C:\hb_build" --config Release --parallel
+          cmake --build "C:\hb_build" --parallel
 
       - name: Run C++ GTest suite (Windows CreateProcess-isolated SystemC)
         shell: pwsh
         run: |
-          ctest --test-dir "C:\hb_build" -C Release --output-on-failure
+          ctest --test-dir "C:\hb_build" --output-on-failure
 
       - name: Install Python stack & run full Pytest + Doctor + Audit
         working-directory: 04_完整代码与实验数据/heterobus_dse
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "bin" | Out-Null
-          Copy-Item "C:\hb_build\Release\heterobus_sc_worker.exe" "bin\"
-          Copy-Item "C:\hb_build\Release\heterobus_sc_cli.exe" "bin\"
-          Copy-Item "C:\hb_build\Release\heterobus_tests.exe" "bin\"
-          python -m pip install --upgrade pip
+          Copy-Item "C:\hb_build\heterobus_sc_worker.exe" "bin\"
+          Copy-Item "C:\hb_build\heterobus_sc_cli.exe" "bin\"
+          Copy-Item "C:\hb_build\heterobus_tests.exe" "bin\"
           pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[dev]"
           python -m heterobus.cli doctor
           pytest -v
