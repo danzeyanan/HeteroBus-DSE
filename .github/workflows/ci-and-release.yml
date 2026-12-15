@@ -56,7 +56,8 @@ jobs:
           pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[dev]"
           python -m heterobus.cli doctor
           pytest -v
-          python scripts/verify_rebuttal_evidence.py
+          python tools/forbid_fabrication.py
+          python tools/check_claims.py
 
       - name: Stage portable Linux x86_64 archive
         shell: bash
@@ -128,7 +129,8 @@ jobs:
           pip install --extra-index-url https://download.pytorch.org/whl/cpu ".[dev]"
           python -m heterobus.cli doctor
           pytest -v
-          python scripts/verify_rebuttal_evidence.py
+          python tools/forbid_fabrication.py
+          python tools/check_claims.py
 
       - name: Stage portable Windows x86_64 archive
         shell: pwsh
@@ -199,7 +201,7 @@ jobs:
             "03_仪表盘与验收手册/退修核验与回复清单.md" \
             --target "${GITHUB_SHA}" \
             --title "HeteroBus-DSE ${BASE_TAG} — Linux x86_64 (QuickThreads + Complete Thesis Bundle)" \
-            --notes "Precompiled Accellera SystemC 3.0.1 (QuickThreads, fork-isolated worker) + C++ GTest (9/9 PASS) + Python DSE suite + full thesis/slides/video/audit bundle."
+            --notes "Precompiled Accellera SystemC 3.0.1 (QuickThreads, fork-isolated worker) + C++ GTest (14/14 PASS) + Pytest (17/17 PASS) + full thesis/slides/video/audit bundle."
 
           gh release create "${WIN_TAG}" \
             "${WIN_PKG}" \
@@ -209,4 +211,4 @@ jobs:
             "03_仪表盘与验收手册/退修核验与回复清单.md" \
             --target "${GITHUB_SHA}" \
             --title "HeteroBus-DSE ${BASE_TAG} — Windows x86_64 (MSVC Static WinFiber)" \
-            --notes "Standalone statically linked Windows x64 binaries (heterobus_sc_worker.exe / heterobus_sc_cli.exe / heterobus_tests.exe) using Win32 CreateProcessW child isolation + SystemC 3.0.1 WinFiber + C++ GTest (9/9 PASS) + Python DSE suite."
+            --notes "Standalone statically linked Windows x64 binaries (heterobus_sc_worker.exe / heterobus_sc_cli.exe / heterobus_tests.exe) using Win32 CreateProcessW child isolation + SystemC 3.0.1 WinFiber + C++ GTest (14/14 PASS) + Pytest (17/17 PASS) + Python DSE suite."

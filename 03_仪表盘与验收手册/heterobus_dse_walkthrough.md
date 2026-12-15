@@ -1,156 +1,111 @@
-# HeteroBus-DSE v2 — 毕业设计全量实现、技术审校修复与验收报告（Walkthrough）
+# HeteroBus-DSE — 工程实现与实验验收报告（Walkthrough）
 
-> **课题**：基于事务级仿真的异构芯片总线架构设计空间探索（Heterogeneous SoC Interconnect DSE based on SystemC TLM-2.0）
+> **课题名称**：基于事务级仿真的异构芯片总线架构设计空间探索（Heterogeneous SoC Interconnect DSE based on SystemC TLM-2.0）
 >
-> **唯一权威仿真内核**：C++17 Accellera SystemC 3.0.1 + TLM-2.0.6（双构建分离：`third_party/install_asan` 启用 `PThreads` + `ASan/UBSan/LSan`；`third_party/install_release` 启用高性能 `QuickThreads` 用户态协程 + Fork 进程隔离持久 Worker 池）
+> **仿真内核**：C++17 Accellera SystemC 3.0.1 + TLM-2.0.6（双构建分离：`build/` 启用 `PThreads` + `ASan/UBSan`；`build_release/` 启用高性能 `QuickThreads` 用户态协程及进程隔离常驻 Worker 池）
 >
-> **验收状态**：M0–M7 全里程碑闭环 + 5 项深度技术审校修复全部落地。C++ ASan/UBSan/LSan（**9/9 PASSED**）、Ruff（**0 告警**）、Mypy Strict（**32 文件 0 错误**）、Pytest+Hypothesis（**10/10 PASSED**）、三方零误差一致性（**`0 ps` 误差**）全绿通过。
+> **验证状态**：C++ ASan/UBSan（**14/14 PASSED**）、C++ Release（**14/14 PASSED**）、Ruff（**0 告警**）、Mypy Strict（**36 模块 0 错误**）、Pytest + Hypothesis（**17/17 PASSED**）、三方零误差一致性（**`0 ps` 误差**）、防伪造与数据溯源门禁（`forbid_fabrication.py` / `check_claims.py` **ALL PASSED**）。
 
-## 1. 环境与工程基座（M0–M1）
+---
 
-### 1.1 工具链与双套 SystemC 3.0.1 构建（Fix 5）
+## 1. 工程底座与强契约建模
 
-* **C++ / SystemC 双轨构建**：`cmake 3.25.1`、`ninja-build 1.11.1`、`nlohmann-json 3.11.2`、`GoogleTest 1.12.1`，源码编译两套 **Accellera SystemC 3.0.1 + TLM-2.0.6**：
+### 1.1 双轨 SystemC 3.0.1 工具链构建
 
-  * `third_party/install_asan/`（`-DENABLE_PTHREADS=ON`）：专供 `build/` 下开启 `ASan/UBSan/LSan` 的内存安全与微架构单元测试；
+* **C++ / SystemC 构建**：采用 `CMake` + `Ninja` + `nlohmann-json v3.11.3` + `GoogleTest v1.14.0` 集成构建 **Accellera SystemC 3.0.1 + TLM-2.0.6**：
+  * **调试校验构建（`build/`）**：开启 `PThreads` 与 `ASan/UBSan`，覆盖全部协议与并发单元回归测试；
+  * **高性能发布构建（`build_release/`）**：在 Linux 上启用 `QuickThreads` 用户态协程（`-O3`），在 Windows 上静态链接 `WinFiber`，消除线程切换与跨平台部署依赖；
+  * **进程隔离常驻池**：Linux 使用 `fork()`、Windows 使用 `CreateProcessW` 管道实现单次仿真内核彻底隔离。
+* **Python 分析与优化栈**：`Pydantic v2`、`SimPy`（语义对齐离散事件基准）、`Optuna`（MOTPE）、`pymoo`（整数多目标 NSGA-II）、`BoTorch`（独热编码 `SingleTaskGP + qLogNoisyExpectedHypervolumeImprovement`）、`SciPy`、`Matplotlib`、`pytest`、`Hypothesis`、`ruff`、`mypy`。
 
-  * `third_party/install_release/`（`-DENABLE_PTHREADS=OFF`，Accellera 原生 `QuickThreads` `x86_64` 用户态纤程）：专供 `build_release/` 下 `-O3` 生产级 `heterobus_sc_worker` 与 `heterobus_sc_cli`，彻底消除操作系统线程切换开销。
+### 1.2 三元组强契约 Schema v2 与 CIM 部分驻留分块编译器
 
-* **Python 分析与多目标优化栈**：`Python 3.11.2`、`PyTorch 2.15.0+cpu`、`BoTorch 0.18.1`、`Optuna 5.1.0`、`pymoo 0.6.2`、`SimPy 4.1.2`、`Pydantic 2.13.5`、`SciPy 1.15.2`、`Matplotlib 3.10.1`、`pytest 9.2.0`、`Hypothesis 6.173.3`、`ruff 0.17.7`、`mypy 2.4.1`。
+* **三元组强契约（`python/heterobus/schemas/`）**：定义 `ArchitectureSpec`、`WorkloadSpec`、`SimulationOptions`，强制检查节点标识唯一性、从设备地址区间互不重叠、分层总线 `BridgeConfig` 主/从总线挂载与位宽/时钟约束、以及任务依赖有向无环图（DAG）无环性。
+* **真实神经网络 DAG 与容量受限 CIM 分块（`nn_dag_compiler.py`）**：
+  * 将 `TinyLlama` 自回归解码全层表（`reuse_steps=16`）与 `ResNet-18` 卷积残差全层表编译为带数据依赖的事务 DAG；
+  * 建立 Weight-Stationary 部分驻留物理模型 $W_{\text{total}}(C) = \min(W, C) + S \cdot \max(0, W - C)$：单层权重不大于片上 CIM 容量 $C$ 时仅冷启动加载一次并在片上驻留；超出部分在每个复用步产生片外 DRAM 分块重载、输入激活重读及部分和写回流量。
+* **无量纲归一化硬件成本代理（`cost_proxy.py`）**：采用综合拓扑交叉点复杂度、位宽、通道分离系数、工作频率指数 `1.4`、入口队列及 CIM 阵列容量的可微代理函数，并预留 `default_cost_weights.yaml` 校准接口，避免在未绑定工艺节点（PDK）前虚设绝对物理面积或功耗。
 
-### 1.2 强契约建模与容量受限 CIM 权重驻留编译器（Fix 1）
+---
 
-* **Pydantic v2 Schema 契约（`python/heterobus/schemas/`）**：实现 `ArchitectureSpec`、`WorkloadSpec`、`SimulationRequest`、`SimulationResult`，内置重名 ID 校验、Slave 地址空间重叠检测、任务图 DAG 成环检测与连通性守卫，并导出标准 JSON Schema 至 `schemas/*.schema.json`。
+## 2. SystemC 3.0.1 TLM-2.0 高保真微架构内核
 
-* **真实 NN 层级 DAG 与部分驻留 CIM 分块引擎（`nn_dag_compiler.py`）**：
+* **四相 AT 与松散 LT 双引擎**：`AT` 模式完整实现 `BEGIN_REQ`/`END_REQ`/`BEGIN_RESP`/`END_RESP` 握手与有界入口 FIFO 反压；`LT` 模式用于高速粗粒度对照。
+* **关键微架构机制**：
+  * **双总线隔离桥接（`BridgeSC`）**：严格隔离局部低速总线与高速骨干总线，刻画 CDC 同步周期开销及位宽升/降采样打包机制；
+  * **分体与共享端口存储控制器（`MemoryTargetSC`）**：建模多 Bank 行命中/冲突（`Row Hit` / `Row Miss`）、共享从设备端口排队竞争及周期刷新开销；
+  * **严格非工作守恒 TDMA（`arbiters.cpp`）**：当前时隙主设备空闲时严格空转等待至时隙结束并累计 `wasted_cycles_`，绝不转赠闲置带宽；
+  * **半双工物理互斥（`topologies.cpp`）**：`split_rw_channels = false` 时读写请求与响应共享物理通道锁互斥推进，真实再现半双工总线阻塞；
+  * **六态互斥挂钟时间归因**：采用扫描线区间并集（Sweep-Line Interval Union）将主设备活跃窗口正交分解为 `Compute`、`ArbWait`、`BusXfer`、`OutstandingStall`、`Memory` 与 `RespWait` 六个互斥状态，保证严格时间守恒且不受高并发度重复统计影响。
 
-  * 将 `resnet18.yaml`（Edge-Vision）与 `tinyllama_decode.yaml`（Edge-LLM Decode，`reuse_steps=16`）编译为多主设备依赖图；
+### 2.1 自动化测试与校验门禁汇总
 
-  * **Fix 1（消除 Fig 4 假悬崖）**：建立 Weight-Stationary 部分驻留物理模型 $W_{\text{total}}(C) = \min(W, C) + S \cdot \max(0, W - C)$。当单层权重 $W \le C$（片上 CIM 阵列容量）时，权重仅在冷启动加载 1 次并在后续 $S$ 个复用步中驻留片上；当 $W > C$ 时，溢出部分在每个复用窗口触发真实片外 DRAM 重载与输出通道分块（Tile）激活重读/部分和写回，不再出现权重加载量恒为 `100%` 的物理失真。
+| 验证项目 | 覆盖范围 | 最新结果 |
+| :--- | :--- | :--- |
+| C++ 核心测试（Release） | `ctest --test-dir build_release`（双总线桥、存储竞争、TDMA 空槽、半双工互斥、六态区间守恒等） | **14 / 14 PASSED** |
+| C++ 内存安全测试（ASan/UBSan） | `ctest --test-dir build`（全量地址与未定义行为检查） | **14 / 14 PASSED** |
+| Python 静态规范检查 | `ruff check python/ tests/ tools/ scripts/` | **0 告警 / 0 错误** |
+| Python 严格类型检查 | `mypy --strict python/heterobus/` | **36 个源文件 0 错误** |
+| Python 集成与随机性质测试 | `pytest tests/ -v`（含 Hypothesis 随机 4KB 边界、CIM 悬崖、对齐 SimPy 差分比对） | **17 / 17 PASSED** |
+| 三方零误差一致性 | `heterobus doctor`（`Analytical` vs `SystemC AT` vs `SimPy`） | **PASS（`0 ps` 误差，`74,000 ps`）** |
+| 防伪造与数据溯源检查 | `tools/forbid_fabrication.py` + `tools/check_claims.py` | **ALL PASSED** |
 
-* **解析模型与无量纲硬件开销代理**：
+---
 
-  * `axi_formulas.py`：精确整型皮秒（`uint64_t ps`）AXI4 读/写非对称时延解析公式、4KB 边界突发拆分与 Little's Law Outstanding 深度下界。
+## 3. 核心实验定量实测结果（Fig 1 – Fig 8）
 
-  * `cost_proxy.py`：严格采用无量纲 **Normalized Hardware Cost Proxy**（综合总线位宽、拓扑交叉开关二次项、频率、仲裁器与 CIM 宏阵列规模的校准权重），杜绝未经工艺库综合而虚构硅片面积（$\text{mm}^2$）或功耗（$\text{mW}$）的学术不端风险。
+### 3.1 仿真引擎速度与精度权衡（Fig 1，`ResNet-18`）
 
-## 2. C++17 SystemC 3.0.1 TLM-2.0 仿真内核与审校修复（M2–M3，Fix 2 & Fix 3）
+在语义完全对齐（支持 Delta 周期仲裁、分离请求/响应与 Bank/端口竞争）的对比条件下：
 
-### 2.1 核心微架构与协议时序修复
+* **SystemC AT（QuickThreads Release）**：核内仿真时间 **`81.90 ms`**（端到端含进程通信 **`115.44 ms`**），系统吞吐 **`9.4509 GB/s`**；
+* **SystemC LT**：核内 **`21.34 ms`**（端到端 **`44.36 ms`**），吞吐 `6.0323 GB/s`；
+* **SimPy 对齐参考模型**：核内 **`4292.88 ms`**（端到端 **`4294.86 ms`**），吞吐 `9.4509 GB/s`；
+* **加速比**：SystemC AT 相对对齐 SimPy 实现 **内核 `52.41×` / 端到端 `37.20×`** 提速，同时保证全周期微架构精度无损。
 
-* **双精度仿真通道**：支持 **TLM-2.0 四阶段精确时序（AT：`BEGIN_REQ`/`END_REQ`/`BEGIN_RESP`/`END_RESP` + 有界入口 FIFO 反压）** 与 **松散时序（LT：`b_transport` + `tlm_quantumkeeper`）**。
+### 3.2 互连拓扑消融（Fig 2）与六态时间归因（Fig 6）
 
-* **Fix 2（真非工作守恒 TDMA + 非分离通道物理互斥 + 真实忙时利用率）**：
+* **Fig 2（三类拓扑跨场景对比）**：
+  * `Edge-Vision (ResNet-18)` 与 `Edge-LLM (TinyLlama)` 均以大突发 DRAM 访存为主，三类拓扑总吞吐分别收敛在 `~9.45 GB/s` 与 `~12.90–12.91 GB/s`（Crossbar 在 Edge-LLM 下 P99 为 `74.0 ns` vs 分层桥接 `160.0 ns`）；
+  * `Realtime Mixed-Crit`（混合关键性负载）：Crossbar 将实时 CPU P99 尾延迟从 `shared_bus` 的 `39.75 ns`（`hierarchical_bus` 为 `84.75 ns`）降低至 **`20.75 ns`**，降幅 **`47.8%`**（吞吐 `13.4612 GB/s`）。
+* **Fig 6（六态互斥区间归因）**：
+  * `LLM-shared_bus`：`Compute = 11.24%`、`BusXfer = 78.91%`、`OutstandingStall = 7.14%`、`ArbWait = 2.70%`；
+  * `RT-OutStall(M=1)`：`BusXfer = 52.77%`、`OutstandingStall = 41.30%`、`Compute = 4.02%`、`Memory = 1.60%`、`RespWait = 0.20%`、`ArbWait = 0.10%`，精准定位到未决事务深度受限瓶颈。
 
-  * **True Non-Work-Conserving TDMA（`arbiters.cpp`）**：当当前时隙拥有者在候选队列中无待发请求时，`TdmaArbiter::select` 返回 `-1`，调度线程阻塞等待至当前时隙剩余周期结束或拥有者到达，并精确累计 `wasted_cycles_`，杜绝旧版 `return 0` 将空槽白送给高优主设备的伪结果；
+### 3.3 六类仲裁策略权衡（Fig 3）
 
-  * **半双工物理互斥（`topologies.cpp`）**：当 `split_rw_channels == false` 时，`channel_scheduler_thread` 与 `resp_dispatch_thread` 共享物理通道锁 `data_bus_busy`（配合 `sc_event` 与单 delta-cycle 让步机制防止请求饿死响应），严禁请求与响应在同一非分离数据总线上并发推进；仅在 `split_rw_channels == true` 时允许读写双向并发；
+在严格半双工互斥（`split_rw_channels = false`）与重度混合关键性争抢场景下：
 
-  * **真实总线忙时利用率（`sc_simulation_runner.cpp`）**：直接由 `InterconnectSC::total_busy_ps() / (total_sim_time_ps * num_channels)`（封顶 1.0）计算，不再混用有效字节速率估算。
+| 仲裁策略 | Jain 公平性指数 | CPU P99 尾延迟 (ns) | 行为与适用特征 |
+| :--- | :---: | :---: | :--- |
+| **TDMA（严格非工作守恒）** | **`0.9452`** | **`56.25`** | 固定物理时隙彻底隔绝大突发阻塞，兼具最高带宽公平性与最低实时尾延迟 |
+| **DRR（赤字轮询）** | `0.7267` | `385.00` | 按字节赤字调度变长突发，但受半双工非抢占长突发牵制 |
+| **WRR（加权轮询）** | `0.7258` | `386.25` | 权重固定分配连续授权机会 |
+| **RR（轮询）** | `0.7240` | `383.75` | 事务级等权轮转，公平性略低于字节级 DRR |
+| **FP / AXI4_QOS** | `0.6965` | `382.50` | 在途大突发不可抢占条件下表现接近，高优先级持续抢占拉低整体公平性 |
 
-* **Fix 3（正交四象限挂钟时间归因）**：
+### 3.4 CIM 容量悬崖（Fig 4）与二维瓶颈相变图（Fig 5）
 
-  * 在 `HeteroInitiatorSC` 内记录每笔事务的物理争抢区间 `[issue_ps, grant_ps)` 与总线传输区间 `[grant_ps, min(complete_ps, grant_ps + transfer_ps))`，仿真结束后通过扫描线区间并集（Sweep-Line Interval Union）按严格优先级 `Compute > Contention > Transfer > OutstandingStall` 切分主设备活跃时间轴；
+* **Fig 4（`Edge-LLM Decode`, `reuse_steps=16`）**：片上 CIM 容量从 `64 KB` 扩至 `2048 KB` 时，片外分块数从 `36` 降至 `4`，权重重载流量占比依次为 **`95.58% → 95.02% → 93.37% → 86.73% → 60.13% → 60.13%`**。在 `512 KB → 1024 KB` 关键阶跃处单步下降 **`26.6`** 个百分点，较 `64 KB` 起点累计下降 **`35.45`** 个百分点，片外总线吞吐压力同步从 `13.33 GB/s` 释放至 `8.36 GB/s`。
+* **Fig 5（位宽 × 计算尺度网格扫描）**：在低计算尺度 `1×` 下，吞吐从 `32 bit` 的 `3.6 GB/s`、64 bit 的 `7.2 GB/s` 升至 `128 bit` 的 `13.4 GB/s`，随后在 `256 bit`（`15.8 GB/s`，Compute-Bound）和 `512 bit`（`16.3 GB/s`，Memory-Bound）受存储端口饱和限制不再线性翻倍；高计算倍率 `64× / 160×` 分别于 `5.3 GB/s` 与 `2.1 GB/s` 提前锁死于算力上限。
 
-  * 彻底消除 `max_outstanding > 1` 时并发事务耗时重复叠加导致的象限膨胀，同时保留每笔事务原始端到端延迟 `latencies_ps_` 用于 `avg_latency_ns` 与 `p99_latency_ns` 统计。
+### 3.5 自然语言编译与双负载多种子 DSE 消融（Fig 7 & Fig 8）
 
-* **工业标准观测与进程隔离**：原生导出 **Perfetto Chrome Trace JSON** 与 **SystemC VCD 波形**；`heterobus_sc_worker` 采用 `fork()` 子进程隔离单次仿真并重定向子进程 `stdout -> stderr`。
+* **NL2Template 50 例分层基准（实时 `deepseek-flash`，无规则回退）**：
+  * 汇总 `Pass@1 = 39/50 (78.0%)`，经最多 2 轮结构化反馈自修复后 **`Pass@3 = 42/50 (84.0%)`**，平均修复 `0.40` 轮，共消耗 `70` 次 API 调用 / `266,690` tokens；
+  * 分类明晰：`basic_compliant` `15/20 → 15/20`，`multi_constraint` `12/15 → 13/15`，`adversarial_invalid` `12/15 → 14/15`；未能收敛的 `8` 例中，`7` 例为 `hierarchical_bus` 下 `BridgeConfig` 复杂强约束未满足，`1` 例为 `A03_overlapping_slave_addr`。
+* **双场景 10 随机种子消融对比（`seeds = 11..101`，`budget = 40`，独立缓存，联合冻结边界，Holm-Bonferroni `p_holm` 与 Vargha-Delaney `A12`）**：
 
-### 2.2 全套测试与门禁验收结果（最新全量实测）
-
-| 验收门禁 | 工具 / 范围 | 实测结果 | 耗时 | 
-| ----- | ----- | ----- | ----- | 
-| C++ 核心微架构单测 | `ctest` + ASan/UBSan/LSan（含 4KB 拆分、DRR 公平性、QoS Aging、BankedDRAM 行冲突、0-ps 一致性、分层桥 Upsizer、**TrueTdmaEmptySlotWasteTest**、**SplitRwFalseMutexTest**、**QuadrantWallClockConservationTest**） | **9 / 9 PASSED**（0 内存泄漏，0 UB） | 0.34 s | 
-| Python 静态规范检查 | `ruff check python/ tests/` | **0 告警 / 0 错误** | <0.2 s | 
-| Python 严格类型检查 | `mypy --strict python/heterobus/` | **32 个源文件 0 错误** | \~2.5 s | 
-| Python 集成与性质测试 | `pytest tests/ -v`（含 Hypothesis 80 组 4KB 性质测试、**CIM 权重重载单调悬崖单测**、**NL2Template LLM 自修复与 Replay 单测**） | **10 / 10 PASSED** | 4.56 s | 
-| 三方零误差一致性 | `heterobus doctor`（`01_minimal_sanity`） | **PASS（0 ps 误差）**：Analytical = `74000 ps`，SystemC AT = `74000 ps`，SimPy = `74000 ps` | \~1.0 s | 
-
-## 3. 核心实验定量发现（对应论文章节与 8 张 300-DPI 矢量图）
-
-以下数据全部来自本次 5 项修复后重新运行 `./scripts/reproduce_thesis_figures.sh`（QuickThreads Release `-O3`）的实测结果，8 张图表（`.png`/`.pdf`/`.svg`）均已逐张完成视觉核验：
-
-### 3.1 仿真引擎速度与精度权衡（Fig 1，Fix 5 实测验证）
-
-在 ResNet-18 全 DAG 负载下，切换至 Accellera **QuickThreads Release `-O3`** 后实测：
-
-* **SystemC AT（流水线四阶段非阻塞）**：耗时 **`45.28 ms`**，系统吞吐 **`9.97 GB/s`** —— 相比 Python SimPy 实现 **`6.98×` 真实加速**；
-
-* **SystemC LT（阻塞 `b_transport`）**：耗时 **`11.55 ms`**（相比 SimPy 加速 **`27.3×`**），但吞吐仅报告 `6.03 GB/s`；
-
-* **Python SimPy Minimal（单通道阻塞基线）**：耗时 **`315.88 ms`**，吞吐仅报告 `4.83 GB/s`。
-
-* **工程洞察**：QuickThreads 用户态协程彻底释放了 C++ SystemC 内核性能（AT 墙钟耗时从旧版 PThreads 下的 `398.8 ms` 锐减至 `45.28 ms`，提速 **8.8×**），使 5 种子 × 6 算法 × 40 评估（1,200 次 AT 仿真）的全量论文复现可在 3 分钟内完成；同时阻塞式 LT/SimPy 既丢失总线竞争又无法捕获多 Outstanding 流水重叠，严重低估真实流水线吞吐。
-
-### 3.2 互连拓扑对比（Fig 2）与正交四象限归因（Fig 6，Fix 3）
-
-* **Fig 2**：在 `Realtime Mixed-Crit` 混合关键性负载下，`Crossbar` 通过独立端口通路将 **CPU P99 尾延迟从 `Shared Bus` 的 `~305 ns` / `Hierarchical + Bridge` 的 `~311 ns` 骤降至 `~20 ns`（降低约 15×）**。
-
-* **Fig 6**：采用扫描线区间并集正交归因后，四象限严格守恒于主设备挂钟活跃时间（加和 = 100%）：
-
-  * `LLM-shared_bus` / `LLM-hierarchical_bus` / `LLM-crossbar`（`max_outstanding = 8`）：`Compute = 12.2%`、`Data Transfer = 84.9%`、`Bus Contention = 2.9%`、`Outstanding Stall ≈ 0.0%`；
-
-  * `RT-OutStall(M=1)`（`max_outstanding = 1`）：`Compute = 4.2%`、`Data Transfer = 55.2%`、`Bus Contention = 0.1%`、`Outstanding Stall = 40.5%`，直观量化了 Little's Law 下发窗口受限引发的停顿。
-
-### 3.3 六种仲裁策略公平性与尾延迟权衡（Fig 3，Fix 2）
-
-在 `split_rw_channels = false`（真半双工物理互斥）与重度多主设备混合突发竞争下：
-
-| 仲裁策略 | 有效带宽 Jain 公平性 | CPU P99 尾延迟 | 物理机制与架构结论 | 
-| ----- | ----- | ----- | ----- | 
-| **DRR** | **`0.997`** | `~385 ns` | 字节级差额轮询实现近乎理想的带宽公平性 | 
-| **RR** | `0.968` | `~385 ns` | 事务级轮询，公平性次高，但未隔离大突发阻塞 | 
-| **FP** | `0.919` | `~385 ns` | 固定优先级，在半双工非抢占长突发下同样受当前在途传输阻塞 | 
-| **AXI4_QOS** | `0.919` | `~385 ns` | QoS 优先级结合 Aging（默认 `aging_cycles=16` 下未达到 `144/192` 周期反超 `CPU(qos=15)` 的阈值，故本次轻度串行突发下与 `FP` 调度序列重合） | 
-| **WRR** | `0.839` | `~386 ns` | 权重配额导致不同突发长度主设备间有效字节公平性下降 | 
-| **TDMA** | `0.701` | **`~55 ns`** | **真非工作守恒 TDMA**：空槽不转让导致有效带宽利用率与公平性下降，但为高优 CPU 提供了确定性隔离的低尾延迟（降低 **7×**） | 
-
-### 3.4 容量受限 CIM 权重重载悬崖（Fig 4，Fix 1）与二维瓶颈相变图（Fig 5）
-
-* **Fig 4**：在 Edge-LLM Decode（`reuse_steps = 16`）下将片上 CIM 阵列容量从 `64 KB`（1 Macro）扫至 `2048 KB`（32 Macros）：
-
-  * 片外权重重载分块数（Off-Chip Weight Tiles）从 **`36` 锐减至 `4`**；
-
-  * 权重重载流量占比呈显著单调下降：**`95.5% → 95.0% → 93.3% → 86.8% → 60.2% → 60.2%`**，在 `512 KB → 1024 KB` 阶跃处单步骤降 **26.6 个百分点**（`86.8% → 60.2%`），较 `64 KB` 起点（`95.5%`）累计下降 **35.3 个百分点**；
-
-  * 随着权重驻留片上、冗余片外 DRAM 搬运消失，片外总线实测流量负载从饱和态 `~14.5 GB/s` 显著释放至 `~8.7 GB/s`。
-
-* **Fig 5**：在 `Bus Width ∈ {32, 64, 128, 256, 512} bit` × `Compute Scale ∈ {1x, 8x, 24x, 64x, 160x}` 扫描中，呈现清晰阶梯状对角相变边界——左下 **Bandwidth-Bound** 区吞吐随位宽线性翻倍（`3.6 → 7.2 → 14.2 → 28.0 → 53.4 GB/s`），右上 **Compute-Bound** 区完全饱和（如 `64x` 下 128b–512b 锁定 `5.3 GB/s`，`160x` 下锁定 `2.1 GB/s`）。
-
-### 3.5 双负载 7 算法消融与防幻觉编译实测（Fig 7 & Fig 8，最终验收版）
-
-* **NL2Template 20 例对抗基准（`results/nl2template_benchmark_report.json`）**：
-
-  * 分层通过率：`basic_compliant = 6/6 (100%)`、`multi_constraint = 5/6 → 6/6`、`adversarial_invalid = 0/8 → 8/8`；汇总 **Pass@1 = `55.0%` (11/20)** → **Pass@3 = `100.0%` (20/20)**，平均自修复 `0.45` 轮。
-
-* **双负载 5-Seed 3D Hypervolume 实测（`budget = 40`，`seeds = [11, 22, 33, 44, 55]`，`results/dse_dual_workload_summary.json`，Replay 模式：`configs/llm_replay_cache.json` 共 89 条录播）**：
-
-| 优化算法 | Edge-LLM Decode HV (均值 ± 标准差) | Edge-LLM MWU p 值 | Edge-Vision ResNet-18 HV (均值 ± 标准差) | Edge-Vision MWU p 值 |
-| ----- | ----- | ----- | ----- | ----- |
-| **BoTorch-qNEHVI** | **`1.1543 ± 0.0057`** | $0.8889$ | **`0.8373 ± 0.0262`** | $0.8889$ |
-| **LLM-Trace-Hybrid（本文）** | **`1.1470 ± 0.0117`** | 基准 | **`0.8063 ± 0.0309`** | 基准 |
-| **Rule-Trace-Hybrid** | `1.1355 ± 0.0147` | $0.2103$ | `0.6894 ± 0.0658` | $0.0079$ |
-| **MOTPE** | `1.0918 ± 0.0615` | $0.0476$ | `0.7332 ± 0.0536` | $0.0278$ |
-| **BlackBox-LLM** | `1.1151 ± 0.0157` | $0.0040$（配对符号秩 $0.03125$） | `0.6873 ± 0.0127` | $0.0040$（配对符号秩 $0.03125$） |
-| **Sobol** | `1.0485 ± 0.0292` | $0.0040$（配对符号秩 $0.03125$） | `0.6503 ± 0.0366` | $0.0040$（配对符号秩 $0.03125$） |
-| **NSGA-II** | `0.9882 ± 0.1479` | $0.0040$（配对符号秩 $0.03125$） | `0.5180 ± 0.1030` | $0.0040$（配对符号秩 $0.03125$） |
-
-* **TOPSIS 推荐帕累托膝点**：
-
-  * **Edge-LLM Decode（127 个非支配解）**：`shared_bus` / `DRR` / `512-bit @ 600 MHz` / `CIM = 2 macros` / `split_rw_channels = true`，吞吐 **`26.8129 GB/s`**，成本代理 **`3.3870`**，CPU P99 **`41.673 ns`**，总线利用率 **`52.57%`**，Jain 公平性 **`0.8179`**。
-
-  * **Edge-Vision ResNet-18（120 个非支配解）**：`shared_bus` / `RR` / `128-bit @ 1500 MHz` / `CIM = 2 macros` / `split_rw_channels = true`，吞吐 **`15.3538 GB/s`**，成本代理 **`3.0864`**，CPU P99 **`22.723 ns`**，总线利用率 **`48.44%`**，Jain 公平性 **`0.8892`**。
-
-## 4. 论文答辩高危问题预演（审校升级版）
-
-1. **评委问：“你的 CIM 权重重载模型如何避免‘无论片上容量多大，总权重搬运量不变’的假分块问题？”**
-
-   * **答辩口径**：我们建立了 Weight-Stationary 部分驻留物理模型 $W_{\text{total}}(C) = \min(W, C) + S \cdot \max(0, W - C)$。容量以内的权重仅冷启动加载一次并在 $S=16$ 个复用步中驻留片上，仅超出片上容量的溢出权重才在复用窗口间触发片外重载与激活/部分和分块搬运，因此在 Fig 4 中清晰呈现出 `512 KB → 1024 KB` 处权重重载占比从 `86.8%` 骤降至 `60.2%` 的真实容量悬崖。
-
-2. **评委问：“离线消融里的 `Trace-Rule-Hybrid` 用的是真实大模型吗？为什么它的方差比 MOTPE 大？”**
-
-   * **答辩口径**：我们严格区分了离线确定性规则策略（`Trace-Rule-Hybrid`）与真实大模型模式（`LLM-Trace-WarmStart`），绝不将 `if/elif` 规则冒充大模型。离线消融旨在隔离验证“基于物理轨迹诊断的确定性启发式热启动”本身的效果：它相比 `Sobol`/`NSGA-II` 提升均值 14%–25%，但受限于固定规则的探索僵化，方差高于原生 `MOTPE` 和 `BoTorch-qNEHVI`；而系统已完整实现基于结构化 JSON Proposer-Critic 与错误堆栈自修复的 `LLMClient`（支持在线 API 与确定性 Replay 录播回放），便于后续接入大模型突破静态规则局限。
-
-3. **评委问：“如何保证多 Outstanding 并发下的四象限时间归因与半双工总线时序没有物理失真？”**
-
-   * **答辩口径**：（1）在 `HeteroInitiatorSC` 中采用扫描线区间并集（Interval Union）计算非重叠挂钟时间，按 `Compute > Contention > Transfer > OutstandingStall` 严格正交切分时间轴，并通过 `QuadrantWallClockConservationTest` 验证 `M=1` 与 `M=8` 下时间守恒；（2）在 `InterconnectSC` 中对 `split_rw_channels=false` 强制施加请求/响应物理通道锁，对 `TDMA` 强制实施非工作守恒空槽等待与 `wasted_cycles_` 统计，均已纳入 ASan/UBSan 9/9 自动化回归单测。
+| 优化算法 | Edge-LLM HV (均值 ± 标准差) | LLM $p_{\text{holm}}$ / $A_{12}$ | LLM 总耗时 / 仿真耗时 (s) | Edge-Vision HV (均值 ± 标准差) | Vision $p_{\text{holm}}$ / $A_{12}$ | Vision 总耗时 / 仿真耗时 (s) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **LLM-Trace-Hybrid（本文）** | **`1.1165 ± 0.0097`** | 基准 | `136.76 / 13.99` | `1.1452 ± 0.0572` | 基准 | `89.57 / 8.16` |
+| **BoTorch-qNEHVI** | `1.1046 ± 0.0170` | `0.1212` / `0.71` | `13.68 / 26.66` | `1.1543 ± 0.0287` | `1.0000` / `0.49` | `9.18 / 16.29` |
+| **BlackBox-LLM** | `1.1003 ± 0.0084` | **`0.0072`** / `0.88` | `107.07 / 13.89` | **`1.1725 ± 0.0382`** | `1.0000` / `0.35` | `107.68 / 9.71` |
+| **MOTPE** | `1.0970 ± 0.0313` | `0.1212` / `0.66` | `16.54 / 16.34` | `1.1469 ± 0.0288` | `1.0000` / `0.50` | `9.69 / 9.48` |
+| **Rule-Trace-Hybrid** | `1.0828 ± 0.0220` | **`0.0072`** / `0.89` | `12.61 / 12.39` | `1.1548 ± 0.0398` | `1.0000` / `0.49` | `8.01 / 7.77` |
+| **Sobol** | `1.0662 ± 0.0092` | **`0.00055`** / `1.00` | `18.37 / 65.30` | `1.1126 ± 0.0236` | `0.9617` / `0.62` | `10.39 / 37.74` |
+| **NSGA-II** | `1.0437 ± 0.0281` | **`0.00055`** / `1.00` | `22.90 / 22.86` | `1.0928 ± 0.0481` | `0.3123` / `0.72` | `12.11 / 12.07` |
+
+* **TOPSIS 推荐膝点**：
+  * **Edge-LLM Decode**（`141` 个帕累托解）：`shared_bus` / `DRR` / `128-bit @ 1000 MHz` / `max_burst=16` / `fifo=4` / `CIM=2 macros` / `split_rw=True`，吞吐 **`13.2527 GB/s`**，成本代理 **`1.7575`**，CPU P99 **`74.0 ns`**，Jain 公平性 **`0.7979`**。
+  * **Edge-Vision ResNet-18**（`117` 个帕累托解）：`shared_bus` / `AXI4_QOS` / `128-bit @ 1500 MHz` / `max_burst=16` / `fifo=4` / `CIM=2 macros` / `split_rw=False`，吞吐 **`11.2736 GB/s`**，成本代理 **`2.3776`**，CPU P99 **`66.711 ns`**，Jain 公平性 **`0.6839`**。
