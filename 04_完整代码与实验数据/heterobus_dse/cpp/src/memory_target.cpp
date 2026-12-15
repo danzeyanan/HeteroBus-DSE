@@ -10,14 +10,17 @@ MemoryTargetSC::MemoryTargetSC(sc_core::sc_module_name name, const SlaveSpec& sp
       socket("socket"),
       spec_(spec),
       open_row_per_bank_(std::max(1, spec.num_banks), -1),
+      bank_busy_until_ps_(std::max(1, spec.num_banks), 0),
+      port_busy_until_ps_(std::max(1, spec.num_ports), 0),
       peq_(this, &MemoryTargetSC::peq_cb) {
     socket.register_nb_transport_fw(this, &MemoryTargetSC::nb_transport_fw);
     socket.register_b_transport(this, &MemoryTargetSC::b_transport);
 }
 
-uint64_t MemoryTargetSC::compute_access_latency_ps(uint64_t addr, bool is_write) {
+uint64_t MemoryTargetSC::compute_access_latency_ps(uint64_t addr, bool is_write, int& bank_out) {
     total_accesses_++;
     if (spec_.kind == "SimpleSRAM") {
+        bank_out = 0;
         double lat_ns = is_write ? spec_.write_latency_ns : spec_.read_latency_ns;
         return static_cast<uint64_t>(std::llround(lat_ns * 1000.0));
     }
@@ -29,23 +32,20 @@ uint64_t MemoryTargetSC::compute_access_latency_ps(uint64_t addr, bool is_write)
     uint64_t row_global = rel_addr / row_size;
     int bank_id = static_cast<int>(row_global % static_cast<uint64_t>(n_banks));
     int64_t row_id = static_cast<int64_t>(row_global / static_cast<uint64_t>(n_banks));
+    bank_out = bank_id;
 
     double lat_ns = 0.0;
     if (spec_.page_policy == "closed_page") {
-        // Every access activates and precharges
         lat_ns = spec_.t_rcd_ns + spec_.t_cas_ns + spec_.t_rp_ns;
         row_conflicts_++;
     } else {
-        // open_page policy
         if (open_row_per_bank_[bank_id] == row_id) {
             lat_ns = spec_.t_cas_ns;
             row_hits_++;
         } else if (open_row_per_bank_[bank_id] < 0) {
-            // Cold bank (empty row buffer) -> tRCD + tCAS
             lat_ns = spec_.t_rcd_ns + spec_.t_cas_ns;
             open_row_per_bank_[bank_id] = row_id;
         } else {
-            // Row conflict -> tRP + tRCD + tCAS
             lat_ns = spec_.t_rp_ns + spec_.t_rcd_ns + spec_.t_cas_ns;
             open_row_per_bank_[bank_id] = row_id;
             row_conflicts_++;
@@ -73,22 +73,50 @@ void MemoryTargetSC::peq_cb(tlm::tlm_generic_payload& gp, const tlm::tlm_phase& 
     if (phase == tlm::BEGIN_REQ) {
         auto* ext = gp.get_extension<Axi4Extension>();
         bool is_write = gp.is_write();
-        uint64_t t_ps = compute_access_latency_ps(gp.get_address(), is_write);
+        int bank_id = 0;
+        uint64_t now_ps = static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
+        int port_id = static_cast<int>(total_accesses_ % static_cast<uint64_t>(std::max(1, spec_.num_ports)));
+
+        uint64_t access_ps = compute_access_latency_ps(gp.get_address(), is_write, bank_id);
+        uint64_t size_bytes = (ext != nullptr) ? ext->size_bytes : gp.get_data_length();
+        uint64_t mem_beat_bytes = spec_.port_beat_bytes();
+        uint64_t mem_beats = std::max<uint64_t>(1, (size_bytes + mem_beat_bytes - 1ULL) / mem_beat_bytes);
+        uint64_t mem_data_ps = mem_beats * spec_.mem_clk_period_ps();
+
+        uint64_t mem_start = std::max({now_ps, bank_busy_until_ps_[bank_id], port_busy_until_ps_[port_id]});
+        uint64_t mem_queue_ps = mem_start - now_ps;
+        total_mem_queue_ps_ += mem_queue_ps;
+
+        uint64_t bank_done = mem_start + access_ps;
+        uint64_t port_done = mem_start + ((spec_.kind == "SimpleSRAM") ? access_ps : mem_data_ps);
+        uint64_t mem_done = (spec_.kind == "SimpleSRAM") ? bank_done : std::max(bank_done, port_done);
+
+        bank_busy_until_ps_[bank_id] = bank_done;
+        port_busy_until_ps_[port_id] = port_done;
+
+        uint64_t service_ps = mem_done - mem_start;
+        uint64_t total_resp_wait_from_now_ps = mem_done - now_ps;
+
         if (ext != nullptr) {
-            ext->target_ps = t_ps;
+            ext->mem_start_ps = mem_start;
+            ext->mem_done_ps = mem_done;
+            ext->mem_queue_ps = mem_queue_ps;
+            ext->target_ps = service_ps;
         }
         gp.set_response_status(tlm::TLM_OK_RESPONSE);
         tlm::tlm_phase resp_phase = tlm::BEGIN_RESP;
-        sc_core::sc_time resp_delay(static_cast<double>(t_ps), sc_core::SC_PS);
+        sc_core::sc_time resp_delay(static_cast<double>(total_resp_wait_from_now_ps), sc_core::SC_PS);
         socket->nb_transport_bw(gp, resp_phase, resp_delay);
     }
 }
 
 void MemoryTargetSC::b_transport(tlm::tlm_generic_payload& gp, sc_core::sc_time& delay) {
     auto* ext = gp.get_extension<Axi4Extension>();
-    uint64_t t_ps = compute_access_latency_ps(gp.get_address(), gp.is_write());
+    int bank_id = 0;
+    uint64_t t_ps = compute_access_latency_ps(gp.get_address(), gp.is_write(), bank_id);
     if (ext != nullptr) {
         ext->target_ps = t_ps;
+        ext->mem_queue_ps = 0;
     }
     delay += sc_core::sc_time(static_cast<double>(t_ps), sc_core::SC_PS);
     gp.set_response_status(tlm::TLM_OK_RESPONSE);

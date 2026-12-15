@@ -1,10 +1,186 @@
 {
   "Tri-Party 0-ps Parity (SystemC AT vs Analytical vs SimPy)": "PASS (0 ps error; total=74000 ps)",
-  "SystemC AT (QuickThreads) vs SimPy Speedup (ResNet-18)": "6.98x (AT=45.28 ms, LT=11.55 ms, SimPy=315.88 ms)",
+  "SystemC AT (QuickThreads) vs Aligned SimPy Speedup (ResNet-18)": "Kernel 52.41x / E2E 37.20x (AT_kernel=81.90 ms, AT_e2e=115.44 ms, SimPy=4294.86 ms)",
   "Perfetto Trace & VCD Waveform": "Generated (edge_llm_crossbar_at.trace.json, edge_llm_crossbar_at.vcd)",
-  "NL2Template 3-Layer Guardrail (20-case Adversarial Benchmark)": "Pass@1 = 55.0% (11/20) -> Pass@3 = 100.0% (20/20), avg_repairs = 0.45",
-  "LLM-Trace-Hybrid Mean HV (Edge-LLM Decode, 5 seeds, N=40)": "1.1470 ± 0.0117 vs BoTorch-qNEHVI 1.1543, BlackBox-LLM 1.1151 (MWU p=0.003968, Paired WSR p=0.03125)",
-  "LLM-Trace-Hybrid Mean HV (Edge-Vision ResNet-18, 5 seeds, N=40)": "0.8063 ± 0.0309 vs BoTorch-qNEHVI 0.8373, BlackBox-LLM 0.6873 (MWU p=0.003968, Paired WSR p=0.03125)",
-  "TOPSIS Recommended Knee-Point (Edge-LLM Decode, 127 Pareto Solutions)": "shared_bus / DRR / 512b@600MHz / CIM=2 macros / split_rw=True (TP=26.8129 GB/s, Cost Proxy=3.3870, CPU P99=41.673 ns, Jain=0.8179)",
-  "TOPSIS Recommended Knee-Point (Edge-Vision ResNet-18, 120 Pareto Solutions)": "shared_bus / RR / 128b@1500MHz / CIM=2 macros / split_rw=True (TP=15.3538 GB/s, Cost Proxy=3.0864, CPU P99=22.723 ns, Jain=0.8892)"
+  "NL2Template 3-Layer Guardrail": "PASS (source=rule_parser, repairs=0, smoke_ok=True)",
+  "Rule-Trace-Hybrid Mean HV (10 seeds, N=40)": "1.0562 vs BoTorch-qNEHVI 1.0453 (p=0.6043, A12=0.470), Sobol 1.0009 (p=0.0070, A12=0.830)",
+  "TOPSIS Recommended Knee-Point": "shared_bus / DRR / 128b@1000MHz / CIM=2 macros (TP=11.74 GB/s, Cost Proxy=1.758, CPU P99=74.00 ns, Jain=0.798)",
+  "Physical Metrics Snapshot": {
+    "fig1": {
+      "SystemC AT": {
+        "wall_time_ms": 81.902206,
+        "kernel_wall_ms": 81.902206,
+        "e2e_wall_ms": 115.43915499896684,
+        "throughput_gbps": 9.45092529343902
+      },
+      "SystemC LT": {
+        "wall_time_ms": 21.337407,
+        "kernel_wall_ms": 21.337407,
+        "e2e_wall_ms": 44.358787999954075,
+        "throughput_gbps": 6.032322202530492
+      },
+      "SimPy Aligned": {
+        "wall_time_ms": 4292.882624999038,
+        "kernel_wall_ms": 4292.882624999038,
+        "e2e_wall_ms": 4294.862256001579,
+        "throughput_gbps": 9.45092529343902
+      }
+    },
+    "fig2": {
+      "Edge-Vision (ResNet-18)": {
+        "shared_bus": {
+          "throughput_gbps": 9.45092529343902,
+          "cpu_p99_ns": 131.0
+        },
+        "hierarchical_bus": {
+          "throughput_gbps": 9.450954201143821,
+          "cpu_p99_ns": 147.0
+        },
+        "crossbar": {
+          "throughput_gbps": 9.45092529343902,
+          "cpu_p99_ns": 131.0
+        }
+      },
+      "Edge-LLM (TinyLlama)": {
+        "shared_bus": {
+          "throughput_gbps": 12.91162851809069,
+          "cpu_p99_ns": 74.0
+        },
+        "hierarchical_bus": {
+          "throughput_gbps": 12.899792485502974,
+          "cpu_p99_ns": 160.0
+        },
+        "crossbar": {
+          "throughput_gbps": 12.91162851809069,
+          "cpu_p99_ns": 74.0
+        }
+      },
+      "Realtime Mixed-Crit": {
+        "shared_bus": {
+          "throughput_gbps": 13.424678356223875,
+          "cpu_p99_ns": 39.75
+        },
+        "hierarchical_bus": {
+          "throughput_gbps": 13.431970017924067,
+          "cpu_p99_ns": 84.75
+        },
+        "crossbar": {
+          "throughput_gbps": 13.461216047030645,
+          "cpu_p99_ns": 20.75
+        }
+      }
+    },
+    "fig3": {
+      "FP": {
+        "jains_fairness": 0.6965368443432872,
+        "cpu_p99_ns": 382.5
+      },
+      "RR": {
+        "jains_fairness": 0.7239901268308037,
+        "cpu_p99_ns": 383.75
+      },
+      "WRR": {
+        "jains_fairness": 0.725796281184393,
+        "cpu_p99_ns": 386.25
+      },
+      "DRR": {
+        "jains_fairness": 0.7267194022468895,
+        "cpu_p99_ns": 385.0
+      },
+      "TDMA": {
+        "jains_fairness": 0.9451900557806537,
+        "cpu_p99_ns": 56.25
+      },
+      "AXI4_QOS": {
+        "jains_fairness": 0.6965368443432872,
+        "cpu_p99_ns": 382.5
+      }
+    },
+    "fig4": [
+      {
+        "num_macros": 1.0,
+        "cim_capacity_kb": 64.0,
+        "total_tiles": 36.0,
+        "weight_reload_ratio": 0.955776800185228,
+        "throughput_gbps": 13.332964535489946
+      },
+      {
+        "num_macros": 2.0,
+        "cim_capacity_kb": 128.0,
+        "total_tiles": 18.0,
+        "weight_reload_ratio": 0.9502474602761136,
+        "throughput_gbps": 13.252719625423877
+      },
+      {
+        "num_macros": 4.0,
+        "cim_capacity_kb": 256.0,
+        "total_tiles": 9.0,
+        "weight_reload_ratio": 0.9336575199722126,
+        "throughput_gbps": 12.91162851809069
+      },
+      {
+        "num_macros": 8.0,
+        "cim_capacity_kb": 512.0,
+        "total_tiles": 5.0,
+        "weight_reload_ratio": 0.8672689367616401,
+        "throughput_gbps": 11.648390826177607
+      },
+      {
+        "num_macros": 16.0,
+        "cim_capacity_kb": 1024.0,
+        "total_tiles": 4.0,
+        "weight_reload_ratio": 0.6012526096033403,
+        "throughput_gbps": 8.359913843610387
+      },
+      {
+        "num_macros": 32.0,
+        "cim_capacity_kb": 2048.0,
+        "total_tiles": 4.0,
+        "weight_reload_ratio": 0.6012526096033403,
+        "throughput_gbps": 8.370185344377063
+      }
+    ],
+    "fig6": {
+      "LLM-shared_bus": {
+        "rho_compute": 0.11239933648303159,
+        "rho_transfer": 0.7891680307451427,
+        "rho_contention": 0.026995067419236518,
+        "rho_outstanding_stall": 0.07143756535258919,
+        "rho_arb_wait": 0.026995067419236518,
+        "rho_bus_xfer": 0.7890881021334369,
+        "rho_memory": 7.992861170570943e-05,
+        "rho_resp_wait": 0.0
+      },
+      "LLM-hierarchical_bus": {
+        "rho_compute": 0.11229630050987088,
+        "rho_transfer": 0.7888963882413557,
+        "rho_contention": 0.0274363263042401,
+        "rho_outstanding_stall": 0.07137098494453335,
+        "rho_arb_wait": 0.0274363263042401,
+        "rho_bus_xfer": 0.7888165328998538,
+        "rho_memory": 7.985534150191488e-05,
+        "rho_resp_wait": 0.0
+      },
+      "LLM-crossbar": {
+        "rho_compute": 0.11239933648303159,
+        "rho_transfer": 0.7891680307451427,
+        "rho_contention": 0.026995067419236518,
+        "rho_outstanding_stall": 0.07143756535258919,
+        "rho_arb_wait": 0.026995067419236518,
+        "rho_bus_xfer": 0.7890881021334369,
+        "rho_memory": 7.992861170570943e-05,
+        "rho_resp_wait": 0.0
+      },
+      "RT-OutStall(M=1)": {
+        "rho_compute": 0.04023662970325485,
+        "rho_transfer": 0.543745359614878,
+        "rho_contention": 0.0029937968529207483,
+        "rho_outstanding_stall": 0.41302421382894644,
+        "rho_arb_wait": 0.0010059157425813714,
+        "rho_bus_xfer": 0.5277465092328695,
+        "rho_memory": 0.01599885038200848,
+        "rho_resp_wait": 0.001987881110339377
+      }
+    }
+  }
 }

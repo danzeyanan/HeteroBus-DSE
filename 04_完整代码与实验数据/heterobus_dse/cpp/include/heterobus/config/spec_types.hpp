@@ -28,6 +28,7 @@ struct MasterSpec {
     int qos = 4;
     int tdma_slot_cycles = 8;
     int max_outstanding = 4;
+    int prefetch_depth = 0;
     CimMacroSpec cim_macro;
 };
 
@@ -44,6 +45,16 @@ struct SlaveSpec {
     double t_rp_ns = 14.0;
     double t_rcd_ns = 14.0;
     double t_cas_ns = 14.0;
+    int port_width_bits = 128;
+    double mem_freq_mhz = 1000.0;
+    int num_ports = 1;
+
+    uint64_t mem_clk_period_ps() const {
+        return static_cast<uint64_t>(std::llround(1000000.0 / mem_freq_mhz));
+    }
+    uint64_t port_beat_bytes() const {
+        return std::max<uint64_t>(1, static_cast<uint64_t>(port_width_bits / 8));
+    }
 };
 
 struct BridgeSpec {
@@ -51,10 +62,13 @@ struct BridgeSpec {
     double local_freq_mhz = 400.0;
     int cdc_sync_cycles = 2;
     bool store_and_forward = true;
+    int fifo_depth = 8;
     std::vector<std::string> local_masters;
+    std::vector<std::string> local_slaves;
 };
 
 struct ArchitectureSpec {
+    int schema_version = 2;
     std::string topology = "shared_bus";  // "shared_bus" | "crossbar" | "hierarchical_bus"
     std::string tlm_mode = "TLM_AT";      // "TLM_AT" | "TLM_LT"
     int bus_width_bits = 128;
@@ -110,6 +124,7 @@ struct SimOptionsSpec {
 };
 
 struct SimulationRequest {
+    int schema_version = 2;
     ArchitectureSpec architecture;
     WorkloadSpec workload;
     MappingSpec mapping;

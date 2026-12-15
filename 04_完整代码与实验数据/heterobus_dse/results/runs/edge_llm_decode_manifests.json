@@ -1,0 +1,1402 @@
+[
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 11,
+    "algo": "Sobol",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:29:28.003519+00:00",
+    "wall_s": 19.1155,
+    "sim_wall_s": 56.3709,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 22,
+    "algo": "Sobol",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:29:27.924247+00:00",
+    "wall_s": 19.056,
+    "sim_wall_s": 74.8646,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 33,
+    "algo": "Sobol",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:29:39.211768+00:00",
+    "wall_s": 11.2261,
+    "sim_wall_s": 38.7507,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 44,
+    "algo": "Sobol",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:29:46.814455+00:00",
+    "wall_s": 18.7608,
+    "sim_wall_s": 71.7205,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 55,
+    "algo": "Sobol",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:29:56.781113+00:00",
+    "wall_s": 17.5085,
+    "sim_wall_s": 62.0212,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 66,
+    "algo": "Sobol",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:30:03.415803+00:00",
+    "wall_s": 16.5337,
+    "sim_wall_s": 61.876,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 77,
+    "algo": "Sobol",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:30:19.851387+00:00",
+    "wall_s": 23.0071,
+    "sim_wall_s": 67.2292,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 88,
+    "algo": "Sobol",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:30:26.391570+00:00",
+    "wall_s": 22.9246,
+    "sim_wall_s": 89.8963,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 99,
+    "algo": "Sobol",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:30:37.490437+00:00",
+    "wall_s": 17.5891,
+    "sim_wall_s": 60.9448,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 101,
+    "algo": "Sobol",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:30:44.433929+00:00",
+    "wall_s": 18.0211,
+    "sim_wall_s": 69.3162,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 11,
+    "algo": "NSGA-II",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:31:06.332506+00:00",
+    "wall_s": 21.8653,
+    "sim_wall_s": 21.8184,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 22,
+    "algo": "NSGA-II",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:31:08.909345+00:00",
+    "wall_s": 24.4441,
+    "sim_wall_s": 24.3981,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 33,
+    "algo": "NSGA-II",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:31:17.588644+00:00",
+    "wall_s": 11.2361,
+    "sim_wall_s": 11.1985,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 44,
+    "algo": "NSGA-II",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:31:18.323663+00:00",
+    "wall_s": 9.3943,
+    "sim_wall_s": 9.3531,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 55,
+    "algo": "NSGA-II",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:31:32.601745+00:00",
+    "wall_s": 14.9931,
+    "sim_wall_s": 14.9553,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 66,
+    "algo": "NSGA-II",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:31:40.552148+00:00",
+    "wall_s": 22.2082,
+    "sim_wall_s": 22.1664,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 77,
+    "algo": "NSGA-II",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:31:56.911669+00:00",
+    "wall_s": 24.2883,
+    "sim_wall_s": 24.2537,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 88,
+    "algo": "NSGA-II",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:32:23.957987+00:00",
+    "wall_s": 43.3859,
+    "sim_wall_s": 43.3423,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 99,
+    "algo": "NSGA-II",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:32:14.163663+00:00",
+    "wall_s": 17.2318,
+    "sim_wall_s": 17.1929,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 101,
+    "algo": "NSGA-II",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:32:54.171395+00:00",
+    "wall_s": 39.9872,
+    "sim_wall_s": 39.9432,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 11,
+    "algo": "MOTPE",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:33:07.206789+00:00",
+    "wall_s": 13.0044,
+    "sim_wall_s": 12.8105,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 22,
+    "algo": "MOTPE",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:33:14.182996+00:00",
+    "wall_s": 19.9784,
+    "sim_wall_s": 19.755,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 33,
+    "algo": "MOTPE",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:33:22.461943+00:00",
+    "wall_s": 15.2346,
+    "sim_wall_s": 15.0198,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 44,
+    "algo": "MOTPE",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:33:30.319892+00:00",
+    "wall_s": 16.1167,
+    "sim_wall_s": 15.9017,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 55,
+    "algo": "MOTPE",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:33:39.627859+00:00",
+    "wall_s": 17.1455,
+    "sim_wall_s": 16.9416,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 66,
+    "algo": "MOTPE",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:33:53.818062+00:00",
+    "wall_s": 23.4781,
+    "sim_wall_s": 23.2718,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 77,
+    "algo": "MOTPE",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:33:53.872868+00:00",
+    "wall_s": 14.225,
+    "sim_wall_s": 14.0133,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 88,
+    "algo": "MOTPE",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:34:11.282074+00:00",
+    "wall_s": 17.4443,
+    "sim_wall_s": 17.2328,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 99,
+    "algo": "MOTPE",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:34:12.156459+00:00",
+    "wall_s": 18.2634,
+    "sim_wall_s": 18.0625,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 101,
+    "algo": "MOTPE",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:34:21.847046+00:00",
+    "wall_s": 10.5431,
+    "sim_wall_s": 10.3383,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 11,
+    "algo": "BoTorch-qNEHVI",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:34:38.403464+00:00",
+    "wall_s": 16.5264,
+    "sim_wall_s": 27.2839,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 22,
+    "algo": "BoTorch-qNEHVI",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:34:50.638291+00:00",
+    "wall_s": 12.2147,
+    "sim_wall_s": 24.2707,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 33,
+    "algo": "BoTorch-qNEHVI",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:35:02.174483+00:00",
+    "wall_s": 11.5156,
+    "sim_wall_s": 19.1137,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 44,
+    "algo": "BoTorch-qNEHVI",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:35:18.337964+00:00",
+    "wall_s": 16.1305,
+    "sim_wall_s": 28.9845,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 55,
+    "algo": "BoTorch-qNEHVI",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:35:28.606666+00:00",
+    "wall_s": 10.2483,
+    "sim_wall_s": 16.9562,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 66,
+    "algo": "BoTorch-qNEHVI",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:35:41.763361+00:00",
+    "wall_s": 13.1363,
+    "sim_wall_s": 29.0801,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 77,
+    "algo": "BoTorch-qNEHVI",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:35:52.553121+00:00",
+    "wall_s": 10.7687,
+    "sim_wall_s": 22.3664,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 88,
+    "algo": "BoTorch-qNEHVI",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:36:06.868128+00:00",
+    "wall_s": 14.2942,
+    "sim_wall_s": 24.1287,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 99,
+    "algo": "BoTorch-qNEHVI",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:36:26.561746+00:00",
+    "wall_s": 19.6727,
+    "sim_wall_s": 49.6869,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 101,
+    "algo": "BoTorch-qNEHVI",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": null
+    },
+    "started_at": "2026-12-15T02:36:38.859088+00:00",
+    "wall_s": 12.2748,
+    "sim_wall_s": 24.7673,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 11,
+    "algo": "BlackBox-LLM",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:40:40.045091+00:00",
+    "wall_s": 98.5754,
+    "sim_wall_s": 13.6628,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_BlackBox-LLM_seed11.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 22,
+    "algo": "BlackBox-LLM",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:41:01.667647+00:00",
+    "wall_s": 120.1941,
+    "sim_wall_s": 10.2571,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_BlackBox-LLM_seed22.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 33,
+    "algo": "BlackBox-LLM",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:40:51.728453+00:00",
+    "wall_s": 110.2535,
+    "sim_wall_s": 14.4516,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_BlackBox-LLM_seed33.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 44,
+    "algo": "BlackBox-LLM",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:40:46.590937+00:00",
+    "wall_s": 105.1107,
+    "sim_wall_s": 16.9125,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_BlackBox-LLM_seed44.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 55,
+    "algo": "BlackBox-LLM",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:42:33.061428+00:00",
+    "wall_s": 112.9948,
+    "sim_wall_s": 8.5484,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_BlackBox-LLM_seed55.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 66,
+    "algo": "BlackBox-LLM",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:42:52.150706+00:00",
+    "wall_s": 125.5367,
+    "sim_wall_s": 17.7672,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_BlackBox-LLM_seed66.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 77,
+    "algo": "BlackBox-LLM",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:42:56.490722+00:00",
+    "wall_s": 124.7396,
+    "sim_wall_s": 13.732,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_BlackBox-LLM_seed77.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 88,
+    "algo": "BlackBox-LLM",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:42:35.612107+00:00",
+    "wall_s": 93.9235,
+    "sim_wall_s": 13.1488,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_BlackBox-LLM_seed88.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 99,
+    "algo": "BlackBox-LLM",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:44:11.862048+00:00",
+    "wall_s": 98.7784,
+    "sim_wall_s": 16.1274,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_BlackBox-LLM_seed99.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 101,
+    "algo": "BlackBox-LLM",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:43:56.261640+00:00",
+    "wall_s": 80.6281,
+    "sim_wall_s": 14.324,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_BlackBox-LLM_seed101.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 11,
+    "algo": "Rule-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:44:28.706013+00:00",
+    "wall_s": 16.8105,
+    "sim_wall_s": 16.5894,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 22,
+    "algo": "Rule-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:44:23.833501+00:00",
+    "wall_s": 11.9254,
+    "sim_wall_s": 11.7286,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 33,
+    "algo": "Rule-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:44:35.549869+00:00",
+    "wall_s": 11.6947,
+    "sim_wall_s": 11.4751,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 44,
+    "algo": "Rule-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:44:38.000829+00:00",
+    "wall_s": 9.2751,
+    "sim_wall_s": 9.0904,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 55,
+    "algo": "Rule-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:44:42.510181+00:00",
+    "wall_s": 6.94,
+    "sim_wall_s": 6.7127,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 66,
+    "algo": "Rule-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:44:56.043038+00:00",
+    "wall_s": 18.022,
+    "sim_wall_s": 17.7994,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 77,
+    "algo": "Rule-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:44:57.672944+00:00",
+    "wall_s": 15.1429,
+    "sim_wall_s": 14.9387,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 88,
+    "algo": "Rule-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:45:09.484488+00:00",
+    "wall_s": 13.4205,
+    "sim_wall_s": 13.2315,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 99,
+    "algo": "Rule-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:45:10.847451+00:00",
+    "wall_s": 13.1534,
+    "sim_wall_s": 12.7939,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 101,
+    "algo": "Rule-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:45:19.257183+00:00",
+    "wall_s": 9.7511,
+    "sim_wall_s": 9.5714,
+    "llm_mode": "none",
+    "llm_model": null,
+    "llm_session": null
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 11,
+    "algo": "LLM-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:47:54.549384+00:00",
+    "wall_s": 136.8989,
+    "sim_wall_s": 12.8449,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_LLM-Trace-Hybrid_seed11.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 22,
+    "algo": "LLM-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:48:21.907352+00:00",
+    "wall_s": 164.2446,
+    "sim_wall_s": 13.1423,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_LLM-Trace-Hybrid_seed22.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 33,
+    "algo": "LLM-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:48:12.425086+00:00",
+    "wall_s": 154.7589,
+    "sim_wall_s": 10.8697,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_LLM-Trace-Hybrid_seed33.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 44,
+    "algo": "LLM-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:48:03.683093+00:00",
+    "wall_s": 146.014,
+    "sim_wall_s": 17.0945,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_LLM-Trace-Hybrid_seed44.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 55,
+    "algo": "LLM-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:49:27.412339+00:00",
+    "wall_s": 92.8412,
+    "sim_wall_s": 17.1887,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_LLM-Trace-Hybrid_seed55.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 66,
+    "algo": "LLM-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:51:23.319306+00:00",
+    "wall_s": 199.6145,
+    "sim_wall_s": 16.0366,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_LLM-Trace-Hybrid_seed66.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 77,
+    "algo": "LLM-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:50:58.000163+00:00",
+    "wall_s": 165.5525,
+    "sim_wall_s": 17.707,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_LLM-Trace-Hybrid_seed77.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 88,
+    "algo": "LLM-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:49:43.202517+00:00",
+    "wall_s": 81.2735,
+    "sim_wall_s": 12.1635,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_LLM-Trace-Hybrid_seed88.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 99,
+    "algo": "LLM-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:51:23.951278+00:00",
+    "wall_s": 116.5175,
+    "sim_wall_s": 14.1735,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_LLM-Trace-Hybrid_seed99.jsonl"
+  },
+  {
+    "git_sha": "2466f5ab35192121c08ed9799206354389f9feb8",
+    "dirty": true,
+    "worker_sha256": "e14c9fdf4ab64b666c9549dbcfff780beab393794572e3970d8dd6a01e80259b",
+    "schema_version": 2,
+    "config_sha256": "7737bd8b56f83e9ad8b3a1baf69932d7d01b28d091a968a825eb5f304ab86535",
+    "workload": "edge_llm_decode",
+    "seed": 101,
+    "algo": "LLM-Trace-Hybrid",
+    "algo_params": {
+      "budget": 40,
+      "warmstart_rounds": 12
+    },
+    "started_at": "2026-12-15T02:51:33.091539+00:00",
+    "wall_s": 109.8656,
+    "sim_wall_s": 8.6276,
+    "llm_mode": "live",
+    "llm_model": "deepseek-flash",
+    "llm_session": "results/llm_sessions/edge_llm_decode_LLM-Trace-Hybrid_seed101.jsonl"
+  }
+]

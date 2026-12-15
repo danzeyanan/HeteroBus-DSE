@@ -19,6 +19,8 @@ class TxDetail(BaseModel):
     contention_ps: int
     target_ps: int
     bridge_ps: int
+    mem_queue_ps: int = 0
+    resp_wait_ps: int = 0
 
 
 class MasterMetrics(BaseModel):
@@ -36,13 +38,24 @@ class MasterMetrics(BaseModel):
     transfer_time_ps: int
     contention_time_ps: int
     outstanding_stall_ps: int
+    arb_wait_time_ps: int = 0
+    bus_xfer_time_ps: int = 0
+    memory_time_ps: int = 0
+    resp_wait_time_ps: int = 0
+    active_window_ps: int = 0
+    idle_time_ps: int = 0
     rho_compute: float
     rho_transfer: float
     rho_contention: float
     rho_outstanding_stall: float
+    rho_arb_wait: float = 0.0
+    rho_bus_xfer: float = 0.0
+    rho_memory: float = 0.0
+    rho_resp_wait: float = 0.0
 
 
 class SimulationResult(BaseModel):
+    schema_version: int = 2
     status: str = "ok"
     error_message: str = ""
     tlm_mode: str = "TLM_AT"
@@ -56,6 +69,7 @@ class SimulationResult(BaseModel):
     tdma_wasted_cycles: int = 0
     dram_row_hits: int = 0
     dram_row_conflicts: int = 0
+    address_errors: int = 0
     cim_weight_reload_bytes: int = 0
     cim_weight_reload_ratio: float = 0.0
     jains_fairness_index: float = 1.0

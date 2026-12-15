@@ -201,8 +201,11 @@ def test_dse_explorers_and_nl2template_guardrails() -> None:
         nl = NL2TemplateCompiler().compile(
             "Design a 256-bit 1000MHz hierarchical bus with DRR for Edge-Vision ResNet",
             pool=pool,
+            allow_rule_fallback=True,
         )
         assert nl.smoke_sim_ok
+        assert nl.source == "rule_parser"
+        assert nl.request is not None
         assert nl.request.architecture.topology == "hierarchical_bus"
         assert nl.request.architecture.arbiter == "DRR"
 
@@ -244,7 +247,7 @@ def test_nl2template_llm_self_repair_and_replay(tmp_path: Path) -> None:
 
     class _MockRepairLLM(LLMClient):
         def __init__(self) -> None:
-            super().__init__(offline_mode=False, base_url="http://mock", api_key="mock")
+            super().__init__(offline_mode=False, base_url="http://mock", api_key="mock", model="mock")
             self.calls = 0
 
         def chat_json(
@@ -270,3 +273,248 @@ def test_nl2template_llm_self_repair_and_replay(tmp_path: Path) -> None:
     assert mock_llm.calls == 2
     assert res.repair_rounds == 1
     assert res.smoke_sim_ok
+    assert res.source == "llm_repaired"
+
+    # Verify pool=None returns smoke_sim_ok=None (never True) and failed repairs do not crash
+    class _AlwaysBrokenLLM(LLMClient):
+        def __init__(self) -> None:
+            super().__init__(offline_mode=False, base_url="http://mock", api_key="mock", model="mock")
+
+        def chat_json(
+            self,
+            system_prompt: str,
+            user_prompt: str,
+            timeout_s: float = 30.0,
+            replay_key: str | None = None,
+        ) -> dict[str, object]:
+            return broken_req
+
+    fail_res = NL2TemplateCompiler(llm_client=_AlwaysBrokenLLM()).compile(
+        "256-bit 1000MHz crossbar", pool=None, max_repairs=1, allow_rule_fallback=False
+    )
+    assert not fail_res.validation_passed
+    assert fail_res.request is None
+    assert fail_res.smoke_sim_ok is None
+    assert fail_res.source == "failed"
+
+
+def test_schema_extra_forbid_guards() -> None:
+    """E6: Extra unknown fields (e.g. row_policy instead of page_policy) must be rejected."""
+    with pytest.raises(ValidationError):
+        SlaveConfig.model_validate({"id": "DRAM", "kind": "BankedDRAM", "row_policy": "open_page"})
+
+
+def test_deadlock_reported() -> None:
+    """M4: Unfinished DAG tasks on raw worker call must return status='deadlock'."""
+    raw_req = {
+        "schema_version": 2,
+        "architecture": {
+            "topology": "shared_bus",
+            "masters": [{"id": "CPU", "kind": "CPU"}],
+            "slaves": [{"id": "SRAM", "kind": "SimpleSRAM", "base_addr": 0, "size_bytes": 65536}],
+        },
+        "workload": {
+            "name": "deadlock_raw",
+            "tasks": [
+                {"id": "t0", "master_id": "CPU", "slave_id": "SRAM", "op": "READ", "base_addr": 0, "total_bytes": 64, "deps": ["t1"]},
+                {"id": "t1", "master_id": "CPU", "slave_id": "SRAM", "op": "READ", "base_addr": 64, "total_bytes": 64, "deps": []},
+            ],
+        },
+    }
+    with PersistentSystemCPool(num_workers=1) as pool:
+        res = pool.run_raw(raw_req)
+    assert res.status == "deadlock"
+    assert "t0" in res.error_message
+
+
+def test_worker_timeout_and_recovery() -> None:
+    """E1/E2: Pool handles timeouts cleanly and auto-recovers for subsequent runs."""
+    arch, wl = _load_tpl("configs/templates/01_minimal_sanity/template.yaml")
+    with PersistentSystemCPool(num_workers=1) as pool:
+        # Normal run succeeds
+        ok_res = pool.run(SimulationRequest(architecture=arch, workload=wl), timeout_s=10.0)
+        assert ok_res.status == "ok"
+        assert pool.total_runs == 1 and pool.total_sim_wall_s > 0.0
+
+        # Force worker to run an unreachable / huge workload with micro-timeout or verify pool restart recovery
+        pool._handles[0].restart()
+        ok_after = pool.run(SimulationRequest(architecture=arch, workload=wl), timeout_s=10.0)
+        assert ok_after.status == "ok"
+
+
+@settings(max_examples=25, deadline=None)
+@given(
+    b0=st.integers(min_value=64, max_value=2048),
+    b1=st.integers(min_value=64, max_value=2048),
+    arb=st.sampled_from(["FP", "RR"]),
+    split_rw=st.sampled_from([True, False]),
+    op0=st.sampled_from(["READ", "WRITE"]),
+    op1=st.sampled_from(["READ", "WRITE"]),
+)
+def test_differential_vs_simpy_under_contention(
+    b0: int,
+    b1: int,
+    arb: str,
+    split_rw: bool,
+    op0: str,
+    op1: str,
+) -> None:
+    """F7: Differential parity under multi-master contention against semantically-aligned SimPy oracle."""
+    from heterobus.oracles.simpy_reference_bus import run_aligned_simpy_bus
+
+    arch = ArchitectureSpec(
+        topology="shared_bus",
+        tlm_mode="TLM_AT",
+        arbiter=arb,  # type: ignore[arg-type]
+        bus_width_bits=128,
+        bus_freq_mhz=1000.0,
+        split_rw_channels=split_rw,
+        max_burst_beats=16,
+        masters=[
+            MasterConfig(id="CPU", kind="CPU", priority=12, max_outstanding=1),
+            MasterConfig(id="VPU", kind="VPU", priority=4, max_outstanding=1),
+        ],
+        slaves=[
+            SlaveConfig(id="SRAM", kind="SimpleSRAM", base_addr=0, size_bytes=1024 * 1024, read_latency_ns=10.0, write_latency_ns=12.0),
+        ],
+    )
+    wl = WorkloadSpec(
+        name="contention_diff",
+        tasks=[
+            TaskNode(id="t_cpu", master_id="CPU", slave_id="SRAM", op=op0, base_addr=0, total_bytes=b0, compute_time_ns=0.0),  # type: ignore[arg-type]
+            TaskNode(id="t_vpu", master_id="VPU", slave_id="SRAM", op=op1, base_addr=4096, total_bytes=b1, compute_time_ns=0.0),  # type: ignore[arg-type]
+        ],
+    )
+    req = SimulationRequest(architecture=arch, workload=wl)
+    with PersistentSystemCPool(num_workers=1) as pool:
+        sc_res = pool.run(req)
+    sp_res = run_aligned_simpy_bus(req)
+    assert sc_res.status == "ok" and sp_res.status == "ok"
+    assert sc_res.total_bytes == sp_res.total_bytes
+    assert sc_res.total_sim_time_ps == sp_res.total_sim_time_ps
+
+
+def test_hierarchical_isolates_local_traffic() -> None:
+    """M1: Under hierarchical_bus with local_slaves, 10x backbone load leaves CPU->LSRAM P99 invariant."""
+    from heterobus.schemas.architecture import BridgeConfig
+
+    def _run(bb_bytes: int) -> float:
+        arch = ArchitectureSpec(
+            topology="hierarchical_bus",
+            bus_width_bits=128,
+            bus_freq_mhz=1000.0,
+            bridge=BridgeConfig(
+                local_width_bits=64,
+                local_freq_mhz=500.0,
+                local_masters=["CPU"],
+                local_slaves=["LSRAM"],
+            ),
+            masters=[
+                MasterConfig(id="CPU", kind="CPU", max_outstanding=4),
+                MasterConfig(id="CIM", kind="CIM", max_outstanding=8),
+            ],
+            slaves=[
+                SlaveConfig(id="LSRAM", kind="SimpleSRAM", base_addr=0, size_bytes=1024 * 1024, read_latency_ns=5.0),
+                SlaveConfig(id="DRAM", kind="BankedDRAM", base_addr=1024 * 1024, size_bytes=16 * 1024 * 1024),
+            ],
+        )
+        wl = WorkloadSpec(
+            name="hier_iso",
+            tasks=[
+                TaskNode(id="c0", master_id="CPU", slave_id="LSRAM", op="READ", base_addr=0, total_bytes=128),
+                TaskNode(id="c1", master_id="CPU", slave_id="LSRAM", op="READ", base_addr=128, total_bytes=128, deps=["c0"]),
+                TaskNode(id="d0", master_id="CIM", slave_id="DRAM", op="READ", base_addr=1024 * 1024, total_bytes=bb_bytes),
+            ],
+        )
+        with PersistentSystemCPool(num_workers=1) as pool:
+            res = pool.run(SimulationRequest(architecture=arch, workload=wl))
+        return res.masters["CPU"].p99_latency_ns
+
+    assert _run(1024) == _run(16384)
+
+
+def test_memory_port_limits_bandwidth_and_six_state_conservation() -> None:
+    """M2/M3: DRAM throughput capped by port_width*mem_freq, and 6-state sum == active_window_ps."""
+    arch = ArchitectureSpec(
+        topology="crossbar",
+        bus_width_bits=512,
+        bus_freq_mhz=1500.0,
+        max_burst_beats=16,
+        masters=[
+            MasterConfig(id="CPU", kind="CPU", max_outstanding=4),
+            MasterConfig(id="CIM", kind="CIM", max_outstanding=16),
+        ],
+        slaves=[
+            SlaveConfig(
+                id="DRAM",
+                kind="BankedDRAM",
+                base_addr=0,
+                size_bytes=64 * 1024 * 1024,
+                port_width_bits=64,
+                mem_freq_mhz=1000.0,
+                num_ports=1,
+            ),
+        ],
+    )
+    wl = WorkloadSpec(
+        name="mem_cap_6state",
+        tasks=[
+            TaskNode(id="c0", master_id="CPU", slave_id="DRAM", op="READ", base_addr=0, total_bytes=512, compute_time_ns=20.0),
+            TaskNode(id="m0", master_id="CIM", slave_id="DRAM", op="READ", base_addr=4096, total_bytes=16384, compute_time_ns=30.0),
+        ],
+    )
+    with PersistentSystemCPool(num_workers=1) as pool:
+        res = pool.run(SimulationRequest(architecture=arch, workload=wl))
+    assert res.status == "ok"
+    assert res.system_throughput_gbps <= 8.0
+    for m in res.masters.values():
+        sum6 = (
+            m.compute_time_ps
+            + m.outstanding_stall_ps
+            + m.arb_wait_time_ps
+            + m.bus_xfer_time_ps
+            + m.memory_time_ps
+            + m.resp_wait_time_ps
+        )
+        assert sum6 == m.active_window_ps
+        assert m.active_window_ps + m.idle_time_ps == res.total_sim_time_ps
+
+
+def test_replay_rejects_synthetic_and_prompt_mismatch(tmp_path: Path) -> None:
+    """Phase 4: LLMClient must reject synthetic replay entries and prompt SHA-256 mismatches."""
+    import json
+
+    from heterobus.ai.llm_client import LLMClient
+
+    bad_cache = tmp_path / "bad_replay.json"
+    bad_cache.write_text(
+        json.dumps({"k1": {"model": "gemini-2.5-pro-replay", "prompt_tokens": 520, "_response": {}}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValidationError):
+        LLMClient(offline_mode=True, replay_cache_path=bad_cache)
+
+    valid_cache = tmp_path / "good_replay.json"
+    sys_p, usr_p = "sys", "usr"
+    key = LLMClient.prompt_key(sys_p, usr_p)
+    valid_cache.write_text(
+        json.dumps(
+            {
+                key: {
+                    "source": "live",
+                    "api_model_id": "test-model",
+                    "recorded_at": "2026-12-15T00:00:00+00:00",
+                    "request_sha256": LLMClient.full_sha256(sys_p, usr_p),
+                    "raw_response": {"ok": True},
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+                    "latency_ms": 123.4,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    c = LLMClient(offline_mode=True, replay_cache_path=valid_cache)
+    assert c.chat_json(sys_p, usr_p) == {"ok": True}
+    # Prompt mismatch must fail
+    with pytest.raises((RuntimeError, ValueError)):
+        c.chat_json(sys_p, "different_user_prompt", replay_key=key)

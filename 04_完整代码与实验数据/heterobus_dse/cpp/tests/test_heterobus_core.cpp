@@ -479,6 +479,182 @@ TEST(QuadrantWallClockConservationTest, MultiOutstandingNeverInflatesWallTime) {
         r1.at("total_sim_time_ps").get<uint64_t>());
 }
 
+TEST(DeadlockDetectionTest, ReverseIntraMasterDepsReportsDeadlock) {
+    SimulationRequest req;
+    req.architecture.topology = "shared_bus";
+    MasterSpec m;
+    m.id = "CPU";
+    m.kind = "CPU";
+    req.architecture.masters = {m};
+    SlaveSpec sram;
+    sram.id = "SRAM";
+    sram.kind = "SimpleSRAM";
+    sram.base_addr = 0;
+    sram.size_bytes = 1024 * 1024;
+    req.architecture.slaves = {sram};
+    req.workload.name = "deadlock";
+    req.workload.tasks = {
+        {"t0", "CPU", "SRAM", "READ", 0, 64, 0.0, 4, {"t1"}, "normal"},
+        {"t1", "CPU", "SRAM", "READ", 64, 64, 0.0, 4, {}, "normal"},
+    };
+    auto res = run_sim_forked(req);
+    EXPECT_EQ(res.at("status"), "deadlock");
+    EXPECT_NE(res.at("error_message").get<std::string>().find("t0"), std::string::npos);
+}
+
+TEST(AddressDecodeErrorTest, OutOfRangeAddressReturnsError) {
+    SimulationRequest req;
+    req.architecture.topology = "shared_bus";
+    MasterSpec m;
+    m.id = "CPU";
+    m.kind = "CPU";
+    req.architecture.masters = {m};
+    SlaveSpec sram;
+    sram.id = "SRAM";
+    sram.kind = "SimpleSRAM";
+    sram.base_addr = 0;
+    sram.size_bytes = 65536;
+    req.architecture.slaves = {sram};
+    req.workload.name = "oob";
+    req.workload.tasks = {
+        {"t0", "CPU", "SRAM", "READ", 0x10000000ULL, 64, 0.0, 4, {}, "normal"},
+    };
+    auto res = run_sim_forked(req);
+    EXPECT_EQ(res.at("status"), "error");
+    EXPECT_GE(res.at("address_errors").get<uint64_t>(), 1u);
+}
+
+TEST(HierarchicalIsolationTest, LocalTrafficUnaffectedByBackboneLoad) {
+    auto build_hier = [](uint64_t bb_bytes) {
+        SimulationRequest req;
+        req.architecture.topology = "hierarchical_bus";
+        req.architecture.bus_width_bits = 128;
+        req.architecture.bus_freq_mhz = 1000.0;
+        req.architecture.bridge.local_width_bits = 64;
+        req.architecture.bridge.local_freq_mhz = 500.0;
+        req.architecture.bridge.local_masters = {"CPU"};
+        req.architecture.bridge.local_slaves = {"LSRAM"};
+
+        MasterSpec cpu;
+        cpu.id = "CPU";
+        cpu.kind = "CPU";
+        cpu.max_outstanding = 4;
+        MasterSpec cim;
+        cim.id = "CIM";
+        cim.kind = "CIM";
+        cim.max_outstanding = 8;
+        req.architecture.masters = {cpu, cim};
+
+        SlaveSpec lsram;
+        lsram.id = "LSRAM";
+        lsram.kind = "SimpleSRAM";
+        lsram.base_addr = 0;
+        lsram.size_bytes = 1024 * 1024;
+        lsram.read_latency_ns = 5.0;
+        SlaveSpec dram;
+        dram.id = "DRAM";
+        dram.kind = "BankedDRAM";
+        dram.base_addr = 1024 * 1024;
+        dram.size_bytes = 16 * 1024 * 1024;
+        req.architecture.slaves = {lsram, dram};
+
+        req.workload.name = "hier_isolation";
+        req.workload.tasks = {
+            {"c0", "CPU", "LSRAM", "READ", 0, 128, 0.0, 15, {}, "cpu_ctrl"},
+            {"c1", "CPU", "LSRAM", "READ", 128, 128, 0.0, 15, {"c0"}, "cpu_ctrl"},
+            {"d0", "CIM", "DRAM", "READ", 1024 * 1024, bb_bytes, 0.0, 4, {}, "cim_weight_reload"},
+        };
+        return req;
+    };
+
+    auto r_light = run_sim_forked(build_hier(1024));
+    auto r_heavy = run_sim_forked(build_hier(16384));
+    EXPECT_EQ(r_light.at("status"), "ok");
+    EXPECT_EQ(r_heavy.at("status"), "ok");
+    double p99_light = r_light.at("masters").at("CPU").at("p99_latency_ns").get<double>();
+    double p99_heavy = r_heavy.at("masters").at("CPU").at("p99_latency_ns").get<double>();
+    EXPECT_DOUBLE_EQ(p99_light, p99_heavy);
+}
+
+TEST(MemoryPortContentionTest, DramPortLimitsSustainedBandwidth) {
+    SimulationRequest req;
+    req.architecture.topology = "crossbar";
+    req.architecture.bus_width_bits = 512;  // 96 GB/s bus
+    req.architecture.bus_freq_mhz = 1500.0;
+    req.architecture.max_burst_beats = 16;
+
+    MasterSpec m;
+    m.id = "CIM";
+    m.kind = "CIM";
+    m.max_outstanding = 16;
+    req.architecture.masters = {m};
+
+    SlaveSpec dram;
+    dram.id = "DRAM";
+    dram.kind = "BankedDRAM";
+    dram.base_addr = 0;
+    dram.size_bytes = 64ULL * 1024ULL * 1024ULL;
+    dram.num_banks = 8;
+    dram.port_width_bits = 64;   // 8 GB/s memory port ceiling
+    dram.mem_freq_mhz = 1000.0;
+    dram.num_ports = 1;
+    req.architecture.slaves = {dram};
+
+    req.workload.name = "dram_port_cap";
+    req.workload.tasks = {
+        {"t0", "CIM", "DRAM", "READ", 0, 16384, 0.0, 4, {}, "cim_weight_reload"},
+    };
+    auto res = run_sim_forked(req);
+    EXPECT_EQ(res.at("status"), "ok");
+    // Sustained throughput must be strictly bounded by 8.0 GB/s memory port ceiling
+    EXPECT_LE(res.at("system_throughput_gbps").get<double>(), 8.0);
+}
+
+TEST(SixStateAttributionTest, SumEqualsActiveWindowZeroPs) {
+    SimulationRequest req;
+    req.architecture.topology = "shared_bus";
+    req.architecture.bus_width_bits = 128;
+    req.architecture.bus_freq_mhz = 1000.0;
+    MasterSpec m0;
+    m0.id = "CPU";
+    m0.kind = "CPU";
+    m0.max_outstanding = 4;
+    MasterSpec m1;
+    m1.id = "CIM";
+    m1.kind = "CIM";
+    m1.max_outstanding = 4;
+    req.architecture.masters = {m0, m1};
+
+    SlaveSpec dram;
+    dram.id = "DRAM";
+    dram.kind = "BankedDRAM";
+    dram.base_addr = 0;
+    dram.size_bytes = 16 * 1024 * 1024;
+    req.architecture.slaves = {dram};
+
+    req.workload.name = "six_state";
+    req.workload.tasks = {
+        {"c0", "CPU", "DRAM", "READ", 0, 512, 20.0, 15, {}, "cpu_ctrl"},
+        {"m0", "CIM", "DRAM", "READ", 4096, 4096, 30.0, 4, {}, "cim_weight_reload"},
+    };
+    auto res = run_sim_forked(req);
+    EXPECT_EQ(res.at("status"), "ok");
+    uint64_t sim_ps = res.at("total_sim_time_ps").get<uint64_t>();
+    for (const auto& mid : {"CPU", "CIM"}) {
+        const auto& m = res.at("masters").at(mid);
+        uint64_t sum6 = m.at("compute_time_ps").get<uint64_t>() +
+                        m.at("outstanding_stall_ps").get<uint64_t>() +
+                        m.at("arb_wait_time_ps").get<uint64_t>() +
+                        m.at("bus_xfer_time_ps").get<uint64_t>() +
+                        m.at("memory_time_ps").get<uint64_t>() +
+                        m.at("resp_wait_time_ps").get<uint64_t>();
+        uint64_t active_w = m.at("active_window_ps").get<uint64_t>();
+        uint64_t idle_ps = m.at("idle_time_ps").get<uint64_t>();
+        EXPECT_EQ(sum6, active_w);
+        EXPECT_EQ(active_w + idle_ps, sim_ps);
+    }
+}
+
 int sc_main(int argc, char* argv[]) {
     if (argc >= 2 && std::string(argv[1]) == "--sim-worker") {
         std::string line;

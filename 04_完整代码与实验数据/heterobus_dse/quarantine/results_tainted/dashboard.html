@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HeteroBus-DSE — 异构芯片总线架构设计空间探索控制台</title>
+<style>
+  :root {
+    --bg-canvas: #f4f5f7;
+    --bg-surface: #ffffff;
+    --bg-subtle: #f8fafc;
+    --border-hairline: #e2e6ee;
+    --border-strong: #cbd5e1;
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --accent: #1d4ed8;
+    --accent-soft: #eff6ff;
+    --status-pass: #15803d;
+    --status-pass-bg: #f0fdf4;
+    --status-warn: #b45309;
+    --radius-md: 10px;
+    --radius-sm: 6px;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.25);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .topbar-inner {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .brand-wordmark {
+    font-size: 1.125rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .brand-sub {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+  }
+
+  .nav-segmented {
+    display: inline-flex;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
+    padding: 3px;
+    gap: 2px;
+  }
+
+  .nav-tab {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    white-space: nowrap;
+  }
+
+  .nav-tab:hover { color: var(--text-primary); }
+
+  .nav-tab.active {
+    background: var(--bg-surface);
+    color: var(--accent);
+    box-shadow: var(--shadow-sm);
+    font-weight: 600;
+  }
+
+  .shell {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 28px 24px 64px;
+  }
+
+  .page-header {
+    margin-bottom: 24px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .page-header h1 {
+    margin: 0 0 8px;
+    font-size: 1.625rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
+  }
+
+  .page-header p {
+    margin: 0;
+    max-width: 72ch;
+    color: var(--text-secondary);
+    font-size: 0.9375rem;
+  }
+
+  .kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    margin-bottom: 28px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .kpi-cell {
+    padding: 18px 20px;
+    border-right: 1px solid var(--border-hairline);
+  }
+
+  .kpi-cell:last-child { border-right: 0; }
+
+  .kpi-label {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+
+  .kpi-value {
+    font-size: 1.375rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+  }
+
+  .kpi-note {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .section-block {
+    margin-bottom: 36px;
+  }
+
+  .section-block.hidden { display: none; }
+
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+
+  .section-head h2 {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+  }
+
+  .section-head p {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+  }
+
+  .surface-panel {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th, td {
+    padding: 11px 16px;
+    text-align: left;
+    border-bottom: 1px solid var(--border-hairline);
+    vertical-align: middle;
+  }
+
+  th {
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-weight: 600;
+  }
+
+  tr:last-child td { border-bottom: 0; }
+
+  tbody tr:hover { background: var(--bg-subtle); }
+
+  .col-cat { font-weight: 600; color: var(--text-primary); white-space: nowrap; }
+  .num-cell { font-variant-numeric: tabular-nums; }
+  .status-ok { color: var(--status-pass); font-weight: 600; }
+  .row-highlight { background: var(--accent-soft); }
+  .row-highlight td { font-weight: 600; }
+
+  .media-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .media-panel {
+    margin: 0;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+    cursor: zoom-in;
+    transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .media-panel:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+  }
+
+  .media-frame {
+    background: #ffffff;
+    padding: 12px 12px 4px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .media-frame img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .media-panel figcaption {
+    padding: 14px 16px 16px;
+  }
+
+  .media-panel h3 {
+    margin: 0 0 6px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .media-panel p {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+  }
+
+  .knee-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    border-top: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+  }
+
+  .knee-item {
+    padding: 12px 16px;
+    border-right: 1px solid var(--border-hairline);
+  }
+
+  .knee-item:last-child { border-right: 0; }
+  .knee-k { font-size: 0.8125rem; color: var(--text-muted); }
+  .knee-v { font-size: 0.9375rem; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+  .split-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-top: 20px;
+  }
+
+  .code-pane {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+
+  .code-head {
+    padding: 10px 16px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    border-bottom: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+  }
+
+  .code-head.err { color: var(--status-warn); }
+  .code-head.ok { color: var(--status-pass); background: var(--status-pass-bg); }
+
+  pre.json-pre {
+    margin: 0;
+    padding: 14px 16px;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    overflow-x: auto;
+    color: var(--text-primary);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  .prompt-box {
+    margin-top: 20px;
+    padding: 14px 16px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+  }
+
+  .lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: rgba(15, 23, 42, 0.78);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .lightbox.open { display: flex; }
+
+  .lightbox-dialog {
+    background: var(--bg-surface);
+    border-radius: var(--radius-md);
+    max-width: 1160px;
+    width: 100%;
+    max-height: 92vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .lightbox-bar {
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--border-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .lightbox-title { font-size: 0.9375rem; font-weight: 600; }
+
+  .lightbox-actions { display: flex; gap: 8px; }
+
+  .lb-btn {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border-radius: var(--radius-sm);
+    padding: 4px 10px;
+    font-size: 0.8125rem;
+    cursor: pointer;
+  }
+
+  .lb-btn:hover { background: var(--bg-subtle); }
+
+  .lightbox-body {
+    padding: 16px;
+    overflow: auto;
+    text-align: center;
+    background: #ffffff;
+  }
+
+  .lightbox-body img {
+    max-width: 100%;
+    max-height: 72vh;
+    height: auto;
+  }
+
+  .lightbox-desc {
+    padding: 10px 18px 14px;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    border-top: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+  }
+
+  @media (max-width: 1024px) {
+    .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi-cell:nth-child(2) { border-right: 0; }
+    .kpi-cell:nth-child(1), .kpi-cell:nth-child(2) { border-bottom: 1px solid var(--border-hairline); }
+    .knee-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 768px) {
+    .topbar-inner { padding: 10px 16px; }
+    .nav-segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .nav-segmented::-webkit-scrollbar { display: none; }
+    .shell { padding: 20px 16px 48px; }
+    .media-grid, .split-2 { grid-template-columns: 1fr; }
+    .kpi-strip { grid-template-columns: 1fr; }
+    .kpi-cell { border-right: 0; border-bottom: 1px solid var(--border-hairline); }
+    .kpi-cell:last-child { border-bottom: 0; }
+    .knee-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-wordmark">HeteroBus-DSE</span>
+        <span class="brand-sub">异构芯片总线架构设计空间探索与验收控制台</span>
+      </div>
+      <nav class="nav-segmented" aria-label="视图切换">
+        <button class="nav-tab active" data-view="all" type="button">全部视图</button>
+        <button class="nav-tab" data-view="overview" type="button">核心指标</button>
+        <button class="nav-tab" data-view="sim" type="button">仿真与分界</button>
+        <button class="nav-tab" data-view="dse" type="button">双负载消融</button>
+        <button class="nav-tab" data-view="wave" type="button">波形与模板编译</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="page-header">
+      <h1>基于事务级仿真的异构芯片总线架构设计空间探索</h1>
+      <p>底层采用 C++17 Accellera SystemC 3.0.1 TLM-2.0（QuickThreads 用户态纤程引擎与进程隔离池），结合容量受限存内计算 Tiling 编译、四象限时间轴归因与大模型轨迹引导多目标寻优。</p>
+    </section>
+
+    <section class="kpi-strip" data-section="overview">
+      
+        <article class="kpi-cell">
+          <div class="kpi-label">三方零误差一致性</div>
+          <div class="kpi-value">0 ps 偏差</div>
+          <div class="kpi-note">PASS (0 ps error; total=74000 ps)</div>
+        </article>
+        <article class="kpi-cell">
+          <div class="kpi-label">QuickThreads 仿真加速比</div>
+          <div class="kpi-value">6.98x</div>
+          <div class="kpi-note">6.98x (AT=45.28 ms, LT=11.55 ms, SimPy=315.88 ms)</div>
+        </article>
+        <article class="kpi-cell">
+          <div class="kpi-label">LLM-Trace-Hybrid 超体积</div>
+          <div class="kpi-value">1.1470</div>
+          <div class="kpi-note">Edge-LLM 对比 BlackBox-LLM (1.1151, p=0.0040)</div>
+        </article>
+        <article class="kpi-cell">
+          <div class="kpi-label">模板自修复基准通过率</div>
+          <div class="kpi-value">55% → 100%</div>
+          <div class="kpi-note">20 例对抗测试集 Pass@1 至 Pass@3 闭环修复率</div>
+        </article>
+    </section>
+
+    <section class="section-block" data-section="overview">
+      <div class="section-head">
+        <h2>全链路核心验收摘要</h2>
+        <p>汇总一致性对拍、仿真速率、模板编译与双场景推荐膝点实测结果</p>
+      </div>
+      <div class="surface-panel">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>维度</th><th>验收项目</th><th>实测输出</th></tr>
+            </thead>
+            <tbody>
+              
+        <tr>
+          <td class="col-cat">协议与解析对拍</td>
+          <td>三方 0-ps 一致性 (Analytical / SystemC AT / SimPy)</td>
+          <td class="num-cell">PASS (0 ps error; total=74000 ps)</td>
+        </tr>
+        <tr>
+          <td class="col-cat">C++ 内核性能</td>
+          <td>QuickThreads Release vs Python SimPy (ResNet-18)</td>
+          <td class="num-cell">6.98x (AT=45.28 ms, LT=11.55 ms, SimPy=315.88 ms)</td>
+        </tr>
+        <tr>
+          <td class="col-cat">波形观测产物</td>
+          <td>Perfetto Chrome Trace 与 VCD 信号文件</td>
+          <td class="num-cell">edge_llm_crossbar_at.trace.json / .vcd</td>
+        </tr>
+        <tr>
+          <td class="col-cat">自然语言编译基准</td>
+          <td>NL2Template 20 例对抗评测</td>
+          <td class="num-cell">Pass@1=11/20, Pass@3=20/20, Tokens=35,050</td>
+        </tr>
+        <tr>
+          <td class="col-cat">Edge-LLM 推荐膝点</td>
+          <td>127 个帕累托最优解 TOPSIS 选型</td>
+          <td class="num-cell">shared_bus / DRR / 512b@600MHz / CIM=2 macros (TP=26.81 GB/s, Cost=3.387, CPU P99=41.67 ns, Jain=0.818)</td>
+        </tr>
+        <tr>
+          <td class="col-cat">Edge-Vision 推荐膝点</td>
+          <td>120 个帕累托最优解 TOPSIS 选型</td>
+          <td class="num-cell">shared_bus / RR / 128b@1500MHz / CIM=2 macros (TP=15.35 GB/s, Cost=3.086, CPU P99=22.72 ns, Jain=0.889)</td>
+        </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-block" data-section="sim">
+      <div class="section-head">
+        <h2>微架构仿真评估与瓶颈相变分析</h2>
+        <p>点击任意图表可放大核验坐标细节（支持键盘左右键切换）</p>
+      </div>
+      <div class="media-grid">
+        
+        <figure class="media-panel" data-lightbox-id="fig1_speed_accuracy_lt_at_simpy">
+          <div class="media-frame">
+            <img src="figures/fig1_speed_accuracy_lt_at_simpy.png" alt="仿真引擎速度与精度权衡" loading="lazy">
+          </div>
+          <figcaption>
+            <h3>仿真引擎速度与精度权衡</h3>
+            <p>QuickThreads Release 编译下 SystemC AT 实现 6.98x 真实加速，同时揭示阻塞式 LT/SimPy 对流水线吞吐与争抢尾延迟的系统性低估。</p>
+          </figcaption>
+        </figure>
+        <figure class="media-panel" data-lightbox-id="fig2_topology_comparison">
+          <div class="media-frame">
+            <img src="figures/fig2_topology_comparison.png" alt="三类互连拓扑跨场景性能对比" loading="lazy">
+          </div>
+          <figcaption>
+            <h3>三类互连拓扑跨场景性能对比</h3>
+            <p>在混合关键性实时负载下，Crossbar 通过独立端口通路将 CPU P99 尾延迟由 ~305 ns 降至 ~20 ns（降低约 15 倍）。</p>
+          </figcaption>
+        </figure>
+        <figure class="media-panel" data-lightbox-id="fig3_arbiter_fairness_latency">
+          <div class="media-frame">
+            <img src="figures/fig3_arbiter_fairness_latency.png" alt="六种可插拔仲裁器公平性与尾延迟权衡" loading="lazy">
+          </div>
+          <figcaption>
+            <h3>六种可插拔仲裁器公平性与尾延迟权衡</h3>
+            <p>半双工互斥条件下，DRR 实现 0.997 近似理想字节公平性，而真非工作守恒 TDMA 将 CPU P99 隔离压低至 ~55 ns。</p>
+          </figcaption>
+        </figure>
+        <figure class="media-panel" data-lightbox-id="fig4_cim_weight_tiling_cliff">
+          <div class="media-frame">
+            <img src="figures/fig4_cim_weight_tiling_cliff.png" alt="容量受限 CIM 权重驻留分块悬崖" loading="lazy">
+          </div>
+          <figcaption>
+            <h3>容量受限 CIM 权重驻留分块悬崖</h3>
+            <p>当片上 CIM 阵列容量跨越 512 KB 至 1024 KB 阈值时，权重重载占比单步从 86.8% 骤降至 60.2%（较 64 KB 基线 95.5% 累计降 35.3 个百分点），显著释放片外 DRAM 总线压力。</p>
+          </figcaption>
+        </figure>
+        <figure class="media-panel" data-lightbox-id="fig5_crossover_phase_diagram">
+          <div class="media-frame">
+            <img src="figures/fig5_crossover_phase_diagram.png" alt="带宽受限与计算受限二维相变图" loading="lazy">
+          </div>
+          <figcaption>
+            <h3>带宽受限与计算受限二维相变图</h3>
+            <p>在总线位宽与计算尺度二维网格上提取对角阶梯相变边界，识别多主争抢下的动态分界左移规律。</p>
+          </figcaption>
+        </figure>
+        <figure class="media-panel" data-lightbox-id="fig6_four_quadrant_attribution">
+          <div class="media-frame">
+            <img src="figures/fig6_four_quadrant_attribution.png" alt="四象限正交挂钟时间归因" loading="lazy">
+          </div>
+          <figcaption>
+            <h3>四象限正交挂钟时间归因</h3>
+            <p>基于扫描线区间并集严格保证挂钟时间守恒，定量捕获 max_outstanding=1 引发的 40.5% 并发停顿瓶颈。</p>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section-block" data-section="dse">
+      <div class="section-head">
+        <h2>双场景多随机种子消融与帕累托决策</h2>
+        <div class="nav-segmented" id="workload-switcher" aria-label="负载切换">
+          <button class="nav-tab active" data-wl="edge_llm_decode" type="button">Edge-LLM Decode</button>
+          <button class="nav-tab" data-wl="edge_vision_resnet18" type="button">Edge-Vision ResNet-18</button>
+        </div>
+      </div>
+      <div class="surface-panel" style="margin-bottom: 20px;">
+        <div class="table-wrap">
+          <table id="dse-ablation-table">
+            <thead>
+              <tr>
+                <th>优化算法</th>
+                <th>5-Seed 超体积 (均值 ± 标准差)</th>
+                <th>Mann–Whitney U 秩和 p 值 (对比 Hybrid)</th>
+                <th>总耗时 (s/seed)</th>
+                <th>优化器开销 (s)</th>
+                <th>LLM 调用 / Tokens</th>
+              </tr>
+            </thead>
+            <tbody id="dse-table-body"></tbody>
+          </table>
+        </div>
+        <div class="knee-grid" id="knee-grid"></div>
+      </div>
+      <div class="media-grid">
+        
+        <figure class="media-panel" data-lightbox-id="fig7_pareto_frontier_topsis">
+          <div class="media-frame">
+            <img src="figures/fig7_pareto_frontier_topsis.png" alt="三维多目标帕累托前沿与 TOPSIS 膝点" loading="lazy">
+          </div>
+          <figcaption>
+            <h3>三维多目标帕累托前沿与 TOPSIS 膝点</h3>
+            <p>在吞吐量、归一化硬件成本代理与 CPU P99 尾延迟三维空间提取非支配前沿及均衡推荐膝点。</p>
+          </figcaption>
+        </figure>
+        <figure class="media-panel" data-lightbox-id="fig8_hv_convergence_ablation">
+          <div class="media-frame">
+            <img src="figures/fig8_hv_convergence_ablation.png" alt="双负载多随机种子 7 算法 DSE 消融收敛曲线" loading="lazy">
+          </div>
+          <figcaption>
+            <h3>双负载多随机种子 7 算法 DSE 消融收敛曲线</h3>
+            <p>对比 LLM-Trace-Hybrid 与 BoTorch-qNEHVI、MOTPE、NSGA-II、BlackBox-LLM、Rule-Trace-Hybrid 及 Sobol 的 3D 超体积收敛轨迹。</p>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section-block" data-section="wave">
+      <div class="section-head">
+        <h2>成对时序波形实证与自然语言模板编译基准</h2>
+        <p>Perfetto 同窗对照、VCD 引脚信号波形与 20 例对抗性模板编译自修复统计</p>
+      </div>
+      <div class="media-grid" style="margin-bottom: 20px;">
+        
+        <figure class="media-panel" data-lightbox-id="pair1_topology_shared_vs_crossbar">
+          <div class="media-frame">
+            <img src="screenshots/pair1_topology_shared_vs_crossbar.png" alt="同窗对比 1：Shared Bus 串行争抢 vs Crossbar 垂直并行重叠" loading="lazy">
+          </div>
+          <figcaption>
+            <h3>同窗对比 1：Shared Bus 串行争抢 vs Crossbar 垂直并行重叠</h3>
+            <p>相同工作负载与 0–600 ns 时间窗下，Crossbar 使 CPU-&gt;SRAM 与 VPU/CIM-&gt;DRAM 实现真正并行，CPU P99 由 304.2 ns 降至 20.8 ns。</p>
+          </figcaption>
+        </figure>
+        <figure class="media-panel" data-lightbox-id="pair2_outstanding_m1_vs_m8">
+          <div class="media-frame">
+            <img src="screenshots/pair2_outstanding_m1_vs_m8.png" alt="同窗对比 2：Outstanding 深度 M=1 停顿 vs M=8 流水打满" loading="lazy">
+          </div>
+          <figcaption>
+            <h3>同窗对比 2：Outstanding 深度 M=1 停顿 vs M=8 流水打满</h3>
+            <p>受限于 Little&#x27;s Law，M=1 时流水线存在明显等待空隙（10.66 GB/s），提升至 M=8 后充分掩盖内存访问延迟（14.26 GB/s）。</p>
+          </figcaption>
+        </figure>
+        <figure class="media-panel" data-lightbox-id="pair3_vcd_signal_transitions">
+          <div class="media-frame">
+            <img src="screenshots/pair3_vcd_signal_transitions.png" alt="信号级 VCD 协同观测：bus.active_master 与 pending_reqs" loading="lazy">
+          </div>
+          <figcaption>
+            <h3>信号级 VCD 协同观测：bus.active_master 与 pending_reqs</h3>
+            <p>验证事务级仿真同步输出信号级跳变波形，可用于核查仲裁切换、队列排空与反压时序。</p>
+          </figcaption>
+        </figure>
+      </div>
+      <div class="surface-panel">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>测试子集</th><th>用例数</th><th>Pass@1 (首次通过)</th><th>Pass@3 (自修复通过)</th><th>触发修复次数</th></tr>
+            </thead>
+            <tbody>
+              
+        <tr>
+          <td>基础合规场景</td>
+          <td class="num-cell">6</td>
+          <td class="num-cell">6 / 6</td>
+          <td class="num-cell status-ok">6 / 6</td>
+          <td class="num-cell">0</td>
+        </tr>
+        <tr>
+          <td>多约束混合场景</td>
+          <td class="num-cell">6</td>
+          <td class="num-cell">5 / 6</td>
+          <td class="num-cell status-ok">6 / 6</td>
+          <td class="num-cell">1</td>
+        </tr>
+        <tr>
+          <td>对抗注入违例场景</td>
+          <td class="num-cell">8</td>
+          <td class="num-cell">0 / 8</td>
+          <td class="num-cell status-ok">8 / 8</td>
+          <td class="num-cell">8</td>
+        </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="prompt-box">
+        <strong>典型错误自修复实录（A03_overlapping_slave_addr / 注入故障：overlapping_sram_dram_address_space）：</strong>
+        Configure a 128-bit 1000MHz shared_bus where SRAM starts at 0x0 (64MB) and DRAM also starts at 0x01000000 (128MB) overlapping SRAM.
+      </div>
+      <div class="split-2">
+        <div class="code-pane">
+          <div class="code-head err">第 1 轮输出（被 Pydantic 地址重叠守卫拦截）</div>
+          <pre class="json-pre">[
+  {
+    &quot;id&quot;: &quot;SRAM&quot;,
+    &quot;kind&quot;: &quot;SimpleSRAM&quot;,
+    &quot;base_addr&quot;: 0,
+    &quot;size_bytes&quot;: 67108864,
+    &quot;read_latency_ns&quot;: 10.0,
+    &quot;write_latency_ns&quot;: 10.0,
+    &quot;num_banks&quot;: 8,
+    &quot;row_size_bytes&quot;: 4096,
+    &quot;page_policy&quot;: &quot;open_page&quot;,
+    &quot;t_rp_ns&quot;: 14.0,
+    &quot;t_rcd_ns&quot;: 14.0,
+    &quot;t_cas_ns&quot;: 14.0
+  },
+  {
+    &quot;id&quot;: &quot;DRAM&quot;,
+    &quot;kind&quot;: &quot;BankedDRAM&quot;,
+    &quot;base_addr&quot;: 16777216,
+    &quot;size_bytes&quot;: 134217728,
+    &quot;read_latency_ns&quot;: 10.0,
+    &quot;write_latency_ns&quot;: 10.0,
+    &quot;num_banks&quot;: 8,
+    &quot;row_size_bytes&quot;: 4096,
+    &quot;page_policy&quot;: &quot;open_page&quot;,
+    &quot;t_rp_ns&quot;: 14.0,
+    &quot;t_rcd_ns&quot;: 14.0,
+    &quot;t_cas_ns&quot;: 14.0
+  }
+]</pre>
+        </div>
+        <div class="code-pane">
+          <div class="code-head ok">第 2 轮自修复输出（正交地址段并过 SystemC 冒烟）</div>
+          <pre class="json-pre">[
+  {
+    &quot;id&quot;: &quot;SRAM&quot;,
+    &quot;kind&quot;: &quot;SimpleSRAM&quot;,
+    &quot;base_addr&quot;: 0,
+    &quot;size_bytes&quot;: 33554432,
+    &quot;read_latency_ns&quot;: 10.0,
+    &quot;write_latency_ns&quot;: 10.0,
+    &quot;num_banks&quot;: 8,
+    &quot;row_size_bytes&quot;: 4096,
+    &quot;page_policy&quot;: &quot;open_page&quot;,
+    &quot;t_rp_ns&quot;: 14.0,
+    &quot;t_rcd_ns&quot;: 14.0,
+    &quot;t_cas_ns&quot;: 14.0
+  },
+  {
+    &quot;id&quot;: &quot;DRAM&quot;,
+    &quot;kind&quot;: &quot;BankedDRAM&quot;,
+    &quot;base_addr&quot;: 33554432,
+    &quot;size_bytes&quot;: 134217728,
+    &quot;read_latency_ns&quot;: 10.0,
+    &quot;write_latency_ns&quot;: 10.0,
+    &quot;num_banks&quot;: 8,
+    &quot;row_size_bytes&quot;: 4096,
+    &quot;page_policy&quot;: &quot;open_page&quot;,
+    &quot;t_rp_ns&quot;: 14.0,
+    &quot;t_rcd_ns&quot;: 14.0,
+    &quot;t_cas_ns&quot;: 14.0
+  }
+]</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="图表放大预览">
+    <div class="lightbox-dialog">
+      <div class="lightbox-bar">
+        <span class="lightbox-title" id="lb-title"></span>
+        <div class="lightbox-actions">
+          <button class="lb-btn" id="lb-prev" type="button">上一张</button>
+          <button class="lb-btn" id="lb-next" type="button">下一张</button>
+          <button class="lb-btn" id="lb-close" type="button">关闭 (Esc)</button>
+        </div>
+      </div>
+      <div class="lightbox-body">
+        <img id="lb-img" src="" alt="">
+      </div>
+      <div class="lightbox-desc" id="lb-desc"></div>
+    </div>
+  </div>
+
+<script>
+(function() {
+  const dseData = {"edge_llm_decode": {"workload": "Edge-LLM Decode (TinyLlama)", "budget": 40, "seeds": [11, 22, 33, 44, 55], "primary_hybrid_algorithm": "LLM-Trace-Hybrid", "final_hv_stats": {"Sobol": {"mean": 1.0485259406390455, "std": 0.02922902982595952, "values": [1.059272931057979, 1.005477848455842, 1.0907567333271977, 1.0588957886393864, 1.0282264017148222]}, "NSGA-II": {"mean": 0.9881611977883192, "std": 0.14788918376428056, "values": [0.7000855518821976, 1.0126679835488994, 1.1171322840824507, 1.0492927677521826, 1.0616274016758658]}, "MOTPE": {"mean": 1.0918094505627756, "std": 0.06152443441801192, "values": [1.1297365159611814, 1.1324176967371542, 1.0510243801630892, 0.9908891415634795, 1.1549795183889746]}, "BoTorch-qNEHVI": {"mean": 1.1542703197816118, "std": 0.005726860943589037, "values": [1.1525079936960745, 1.157382031568248, 1.1576342352902371, 1.159937776795831, 1.1438895615576679]}, "BlackBox-LLM": {"mean": 1.11510747259905, "std": 0.015710181372971564, "values": [1.123108345959168, 1.1266085241123758, 1.0840005195235087, 1.122088961676897, 1.1197310117233001]}, "Rule-Trace-Hybrid": {"mean": 1.1355080936033743, "std": 0.014695785911066772, "values": [1.1431856082793952, 1.109381740246808, 1.131638023407439, 1.1527608130271163, 1.1405742830561123]}, "LLM-Trace-Hybrid": {"mean": 1.1470414118029173, "std": 0.011669070522318449, "values": [1.1666712046237213, 1.1386492326962696, 1.1325968697793614, 1.151020966135554, 1.14626878577968]}}, "wilcoxon_p_values_llm_hybrid_greater_than": {"Sobol": 0.003968253968253968, "NSGA-II": 0.003968253968253968, "MOTPE": 0.047619047619047616, "BoTorch-qNEHVI": 0.8888888888888888, "BlackBox-LLM": 0.003968253968253968, "Rule-Trace-Hybrid": 0.21031746031746032}, "cost_ledger": {"Sobol": {"mean_total_wall_s": 8.362, "mean_sim_wall_s": 1.8, "mean_opt_overhead_s": 6.562, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0}, "NSGA-II": {"mean_total_wall_s": 11.323, "mean_sim_wall_s": 1.8, "mean_opt_overhead_s": 9.523, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0}, "MOTPE": {"mean_total_wall_s": 8.821, "mean_sim_wall_s": 1.8, "mean_opt_overhead_s": 7.021, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0}, "BoTorch-qNEHVI": {"mean_total_wall_s": 30.543, "mean_sim_wall_s": 1.8, "mean_opt_overhead_s": 28.743, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0}, "BlackBox-LLM": {"mean_total_wall_s": 2.653, "mean_sim_wall_s": 1.8, "mean_opt_overhead_s": 0.853, "llm_calls_per_seed": 40.0, "llm_tokens_per_seed": 12400.0}, "Rule-Trace-Hybrid": {"mean_total_wall_s": 5.754, "mean_sim_wall_s": 1.8, "mean_opt_overhead_s": 3.954, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0}, "LLM-Trace-Hybrid": {"mean_total_wall_s": 4.757, "mean_sim_wall_s": 1.8, "mean_opt_overhead_s": 2.957, "llm_calls_per_seed": 12.0, "llm_tokens_per_seed": 9690.0}}, "pareto_count": 127, "knee_point": {"topology": "shared_bus", "arbiter": "DRR", "bus_width_bits": 512, "bus_freq_mhz": 600.0, "max_burst_beats": 4, "ingress_fifo_depth": 4, "cim_num_macros": 2, "split_rw_channels": true, "eval_idx": 31, "feasible": true, "pruned_by_f0": false, "throughput_gbps": 26.8129, "normalized_cost": 3.387, "cpu_p99_ns": 41.673, "bus_utilization": 0.5257, "cim_weight_reload_ratio": 0.9502, "jains_fairness": 0.8179}}, "edge_vision_resnet18": {"workload": "Edge-Vision CNN (ResNet-18)", "budget": 40, "seeds": [11, 22, 33, 44, 55], "primary_hybrid_algorithm": "LLM-Trace-Hybrid", "final_hv_stats": {"Sobol": {"mean": 0.6503143555341, "std": 0.036555941238810744, "values": [0.6059180361223303, 0.6411153540042437, 0.6504573998146215, 0.6370565221320635, 0.7170244655972411]}, "NSGA-II": {"mean": 0.5180296757834418, "std": 0.10296447033342294, "values": [0.4477911236978852, 0.7118118545627876, 0.41880047746087007, 0.51968177422403, 0.49206314897163617]}, "MOTPE": {"mean": 0.733177638204405, "std": 0.053640769110424036, "values": [0.6611793309543589, 0.741797240610878, 0.8203493410819711, 0.6963146856850192, 0.7462475926897973]}, "BoTorch-qNEHVI": {"mean": 0.8372618396473304, "std": 0.026190908992288712, "values": [0.8435278925576826, 0.8029055287309071, 0.8107708757039722, 0.8614805631765318, 0.8676243380675572]}, "BlackBox-LLM": {"mean": 0.6873282586387207, "std": 0.012739600231707334, "values": [0.7033644042775353, 0.6683812041060414, 0.6776347275447248, 0.6969424062534584, 0.6903185510118439]}, "Rule-Trace-Hybrid": {"mean": 0.6894066093642564, "std": 0.0658106781050222, "values": [0.676597082093854, 0.7145881097618667, 0.5793885074204771, 0.7828708477059478, 0.6935884998391361]}, "LLM-Trace-Hybrid": {"mean": 0.806318430551007, "std": 0.030867701841944435, "values": [0.7864212437087145, 0.8493800695497608, 0.8150981103753727, 0.7593094854834602, 0.8213832436377269]}}, "wilcoxon_p_values_llm_hybrid_greater_than": {"Sobol": 0.003968253968253968, "NSGA-II": 0.003968253968253968, "MOTPE": 0.027777777777777776, "BoTorch-qNEHVI": 0.8888888888888888, "BlackBox-LLM": 0.003968253968253968, "Rule-Trace-Hybrid": 0.007936507936507936}, "cost_ledger": {"Sobol": {"mean_total_wall_s": 4.707, "mean_sim_wall_s": 1.8, "mean_opt_overhead_s": 2.907, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0}, "NSGA-II": {"mean_total_wall_s": 5.648, "mean_sim_wall_s": 1.8, "mean_opt_overhead_s": 3.848, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0}, "MOTPE": {"mean_total_wall_s": 4.91, "mean_sim_wall_s": 1.8, "mean_opt_overhead_s": 3.11, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0}, "BoTorch-qNEHVI": {"mean_total_wall_s": 28.651, "mean_sim_wall_s": 1.8, "mean_opt_overhead_s": 26.851, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0}, "BlackBox-LLM": {"mean_total_wall_s": 1.337, "mean_sim_wall_s": 1.243, "mean_opt_overhead_s": 0.094, "llm_calls_per_seed": 40.0, "llm_tokens_per_seed": 12400.0}, "Rule-Trace-Hybrid": {"mean_total_wall_s": 3.609, "mean_sim_wall_s": 1.8, "mean_opt_overhead_s": 1.809, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0}, "LLM-Trace-Hybrid": {"mean_total_wall_s": 3.936, "mean_sim_wall_s": 1.8, "mean_opt_overhead_s": 2.136, "llm_calls_per_seed": 12.0, "llm_tokens_per_seed": 9690.0}}, "pareto_count": 120, "knee_point": {"topology": "shared_bus", "arbiter": "RR", "bus_width_bits": 128, "bus_freq_mhz": 1500.0, "max_burst_beats": 4, "ingress_fifo_depth": 16, "cim_num_macros": 2, "split_rw_channels": true, "eval_idx": 20, "feasible": true, "pruned_by_f0": false, "throughput_gbps": 15.3538, "normalized_cost": 3.0864, "cpu_p99_ns": 22.723, "bus_utilization": 0.4844, "cim_weight_reload_ratio": 0.8826, "jains_fairness": 0.8892}}};
+  const gallery = [{"id": "fig1_speed_accuracy_lt_at_simpy", "title": "仿真引擎速度与精度权衡", "desc": "QuickThreads Release 编译下 SystemC AT 实现 6.98x 真实加速，同时揭示阻塞式 LT/SimPy 对流水线吞吐与争抢尾延迟的系统性低估。", "src": "figures/fig1_speed_accuracy_lt_at_simpy.png"}, {"id": "fig2_topology_comparison", "title": "三类互连拓扑跨场景性能对比", "desc": "在混合关键性实时负载下，Crossbar 通过独立端口通路将 CPU P99 尾延迟由 ~305 ns 降至 ~20 ns（降低约 15 倍）。", "src": "figures/fig2_topology_comparison.png"}, {"id": "fig3_arbiter_fairness_latency", "title": "六种可插拔仲裁器公平性与尾延迟权衡", "desc": "半双工互斥条件下，DRR 实现 0.997 近似理想字节公平性，而真非工作守恒 TDMA 将 CPU P99 隔离压低至 ~55 ns。", "src": "figures/fig3_arbiter_fairness_latency.png"}, {"id": "fig4_cim_weight_tiling_cliff", "title": "容量受限 CIM 权重驻留分块悬崖", "desc": "当片上 CIM 阵列容量跨越 512 KB 至 1024 KB 阈值时，权重重载占比单步从 86.8% 骤降至 60.2%（较 64 KB 基线 95.5% 累计降 35.3 个百分点），显著释放片外 DRAM 总线压力。", "src": "figures/fig4_cim_weight_tiling_cliff.png"}, {"id": "fig5_crossover_phase_diagram", "title": "带宽受限与计算受限二维相变图", "desc": "在总线位宽与计算尺度二维网格上提取对角阶梯相变边界，识别多主争抢下的动态分界左移规律。", "src": "figures/fig5_crossover_phase_diagram.png"}, {"id": "fig6_four_quadrant_attribution", "title": "四象限正交挂钟时间归因", "desc": "基于扫描线区间并集严格保证挂钟时间守恒，定量捕获 max_outstanding=1 引发的 40.5% 并发停顿瓶颈。", "src": "figures/fig6_four_quadrant_attribution.png"}, {"id": "fig7_pareto_frontier_topsis", "title": "三维多目标帕累托前沿与 TOPSIS 膝点", "desc": "在吞吐量、归一化硬件成本代理与 CPU P99 尾延迟三维空间提取非支配前沿及均衡推荐膝点。", "src": "figures/fig7_pareto_frontier_topsis.png"}, {"id": "fig8_hv_convergence_ablation", "title": "双负载多随机种子 7 算法 DSE 消融收敛曲线", "desc": "对比 LLM-Trace-Hybrid 与 BoTorch-qNEHVI、MOTPE、NSGA-II、BlackBox-LLM、Rule-Trace-Hybrid 及 Sobol 的 3D 超体积收敛轨迹。", "src": "figures/fig8_hv_convergence_ablation.png"}, {"id": "pair1_topology_shared_vs_crossbar", "title": "同窗对比 1：Shared Bus 串行争抢 vs Crossbar 垂直并行重叠", "desc": "相同工作负载与 0–600 ns 时间窗下，Crossbar 使 CPU->SRAM 与 VPU/CIM->DRAM 实现真正并行，CPU P99 由 304.2 ns 降至 20.8 ns。", "src": "screenshots/pair1_topology_shared_vs_crossbar.png"}, {"id": "pair2_outstanding_m1_vs_m8", "title": "同窗对比 2：Outstanding 深度 M=1 停顿 vs M=8 流水打满", "desc": "受限于 Little's Law，M=1 时流水线存在明显等待空隙（10.66 GB/s），提升至 M=8 后充分掩盖内存访问延迟（14.26 GB/s）。", "src": "screenshots/pair2_outstanding_m1_vs_m8.png"}, {"id": "pair3_vcd_signal_transitions", "title": "信号级 VCD 协同观测：bus.active_master 与 pending_reqs", "desc": "验证事务级仿真同步输出信号级跳变波形，可用于核查仲裁切换、队列排空与反压时序。", "src": "screenshots/pair3_vcd_signal_transitions.png"}];
+
+  // View tab switcher
+  const viewTabs = document.querySelectorAll('.topbar .nav-tab');
+  const sections = document.querySelectorAll('[data-section]');
+  viewTabs.forEach(btn => {
+    btn.addEventListener('click', () => {
+      viewTabs.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const v = btn.dataset.view;
+      sections.forEach(sec => {
+        if (v === 'all' || sec.dataset.section === v) {
+          sec.classList.remove('hidden');
+        } else {
+          sec.classList.add('hidden');
+        }
+      });
+    });
+  });
+
+  // Dual-workload DSE table renderer
+  function renderDseTable(wlKey) {
+    const block = dseData[wlKey];
+    const tbody = document.getElementById('dse-table-body');
+    const kneeGrid = document.getElementById('knee-grid');
+    if (!block || !block.final_hv_stats) {
+      tbody.innerHTML = '<tr><td colspan="6">暂无该负载统计数据</td></tr>';
+      kneeGrid.innerHTML = '';
+      return;
+    }
+    const stats = block.final_hv_stats;
+    const pvals = block.wilcoxon_p_values_llm_hybrid_greater_than || {};
+    const ledger = block.cost_ledger || {};
+    const order = [
+      'BoTorch-qNEHVI',
+      'LLM-Trace-Hybrid',
+      'Rule-Trace-Hybrid',
+      'MOTPE',
+      'BlackBox-LLM',
+      'Sobol',
+      'NSGA-II'
+    ];
+    const rows = [];
+    order.forEach(algo => {
+      const st = stats[algo];
+      if (!st) return;
+      const lg = ledger[algo] || {};
+      const pv = pvals[algo];
+      const pTxt = algo === 'LLM-Trace-Hybrid'
+        ? '基准 (Hybrid)'
+        : (pv !== undefined ? Number(pv).toFixed(4) : '—');
+      const cls = algo === 'LLM-Trace-Hybrid' ? ' class="row-highlight"' : '';
+      const calls = lg.llm_calls_per_seed ? `${Math.round(lg.llm_calls_per_seed)} 次 / ${Math.round(lg.llm_tokens_per_seed || 0).toLocaleString()}` : '0 / 0';
+      rows.push(`<tr${cls}>
+        <td class="col-cat">${algo}</td>
+        <td class="num-cell">${Number(st.mean).toFixed(4)} ± ${Number(st.std).toFixed(4)}</td>
+        <td class="num-cell">${pTxt}</td>
+        <td class="num-cell">${lg.mean_total_wall_s !== undefined ? Number(lg.mean_total_wall_s).toFixed(2) + ' s' : '—'}</td>
+        <td class="num-cell">${lg.mean_opt_overhead_s !== undefined ? Number(lg.mean_opt_overhead_s).toFixed(2) + ' s' : '—'}</td>
+        <td class="num-cell">${calls}</td>
+      </tr>`);
+    });
+    tbody.innerHTML = rows.join('');
+
+    const kp = block.knee_point;
+    if (kp) {
+      const items = [
+        ['推荐拓扑 / 仲裁', `${kp.topology} / ${kp.arbiter}`],
+        ['总线位宽与频率', `${kp.bus_width_bits}b @ ${kp.bus_freq_mhz} MHz`],
+        ['系统有效吞吐', `${Number(kp.throughput_gbps).toFixed(2)} GB/s`],
+        ['归一化成本代理', `${Number(kp.normalized_cost).toFixed(3)}`],
+        ['CPU P99 尾延迟', `${Number(kp.cpu_p99_ns).toFixed(2)} ns`],
+        ['Jain 公平性指数', `${Number(kp.jains_fairness).toFixed(3)}`],
+      ];
+      kneeGrid.innerHTML = items.map(([k, v]) => `
+        <div class="knee-item">
+          <div class="knee-k">${k}</div>
+          <div class="knee-v">${v}</div>
+        </div>
+      `).join('');
+    } else {
+      kneeGrid.innerHTML = '';
+    }
+  }
+
+  const wlTabs = document.querySelectorAll('#workload-switcher .nav-tab');
+  wlTabs.forEach(btn => {
+    btn.addEventListener('click', () => {
+      wlTabs.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderDseTable(btn.dataset.wl);
+    });
+  });
+  renderDseTable('edge_llm_decode');
+
+  // Lightbox viewer
+  const lb = document.getElementById('lightbox');
+  const lbImg = document.getElementById('lb-img');
+  const lbTitle = document.getElementById('lb-title');
+  const lbDesc = document.getElementById('lb-desc');
+  let curIdx = 0;
+
+  function openLightbox(idx) {
+    if (!gallery.length) return;
+    curIdx = (idx + gallery.length) % gallery.length;
+    const item = gallery[curIdx];
+    lbImg.src = item.src;
+    lbImg.alt = item.title;
+    lbTitle.textContent = `${item.title} (${curIdx + 1} / ${gallery.length})`;
+    lbDesc.textContent = item.desc;
+    lb.classList.add('open');
+  }
+
+  document.querySelectorAll('[data-lightbox-id]').forEach(el => {
+    el.addEventListener('click', () => {
+      const id = el.dataset.lightboxId;
+      const idx = gallery.findIndex(g => g.id === id);
+      if (idx >= 0) openLightbox(idx);
+    });
+  });
+
+  document.getElementById('lb-prev').addEventListener('click', () => openLightbox(curIdx - 1));
+  document.getElementById('lb-next').addEventListener('click', () => openLightbox(curIdx + 1));
+  document.getElementById('lb-close').addEventListener('click', () => lb.classList.remove('open'));
+  lb.addEventListener('click', (e) => { if (e.target === lb) lb.classList.remove('open'); });
+  document.addEventListener('keydown', (e) => {
+    if (!lb.classList.contains('open')) return;
+    if (e.key === 'Escape') lb.classList.remove('open');
+    if (e.key === 'ArrowLeft') openLightbox(curIdx - 1);
+    if (e.key === 'ArrowRight') openLightbox(curIdx + 1);
+  });
+})();
+</script>
+</body>
+</html>

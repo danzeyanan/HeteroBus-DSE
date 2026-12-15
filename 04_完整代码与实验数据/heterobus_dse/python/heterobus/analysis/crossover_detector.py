@@ -1,4 +1,4 @@
-"""Discrete Bandwidth / Compute / Outstanding-Latency Crossover Phase Diagram Analyzer."""
+"""Discrete Bandwidth / Compute / Memory / Outstanding-Latency Crossover Phase Diagram Analyzer."""
 
 from __future__ import annotations
 
@@ -21,7 +21,11 @@ class PhaseCell:
     rho_transfer: float
     rho_contention: float
     rho_outstanding_stall: float
-    regime: str  # "Bandwidth-Bound" | "Compute-Bound" | "Outstanding-Latency-Bound"
+    rho_arb_wait: float
+    rho_bus_xfer: float
+    rho_memory: float
+    rho_resp_wait: float
+    regime: str  # "Bandwidth-Bound" | "Compute-Bound" | "Outstanding-Latency-Bound" | "Memory-Bound"
 
 
 def sweep_crossover_phase_diagram(
@@ -57,15 +61,30 @@ def sweep_crossover_phase_diagram(
     cells: list[PhaseCell] = []
     for (w, cs), res in zip(grid_keys, results):
         tot_comp = sum(m.compute_time_ps for m in res.masters.values())
-        tot_xfer = sum(m.transfer_time_ps for m in res.masters.values())
-        tot_cont = sum(m.contention_time_ps for m in res.masters.values())
         tot_ost = sum(m.outstanding_stall_ps for m in res.masters.values())
-        denom = float(max(1, tot_comp + tot_xfer + tot_cont + tot_ost))
+        tot_arb = sum(m.arb_wait_time_ps for m in res.masters.values())
+        tot_bx = sum(m.bus_xfer_time_ps for m in res.masters.values())
+        tot_mem = sum(m.memory_time_ps for m in res.masters.values())
+        tot_rw = sum(m.resp_wait_time_ps for m in res.masters.values())
+        if (tot_arb + tot_bx + tot_mem + tot_rw) > 0:
+            tot_xfer = tot_bx + tot_mem
+            tot_cont = tot_arb + tot_rw
+            denom = float(max(1, tot_comp + tot_ost + tot_arb + tot_bx + tot_mem + tot_rw))
+        else:
+            tot_xfer = sum(m.transfer_time_ps for m in res.masters.values())
+            tot_cont = sum(m.contention_time_ps for m in res.masters.values())
+            tot_arb = tot_cont
+            tot_bx = tot_xfer
+            denom = float(max(1, tot_comp + tot_xfer + tot_cont + tot_ost))
 
         rho_c = tot_comp / denom
         rho_t = tot_xfer / denom
         rho_ct = tot_cont / denom
         rho_os = tot_ost / denom
+        rho_aw = tot_arb / denom
+        rho_bx = tot_bx / denom
+        rho_mem = tot_mem / denom
+        rho_rw = tot_rw / denom
 
         # Discrete doubling elasticity Delta_BW = ln(TP(2W)/TP(W)) / ln(2)
         next_w = w * 2
@@ -78,7 +97,9 @@ def sweep_crossover_phase_diagram(
 
         if rho_os >= 0.35:
             regime = "Outstanding-Latency-Bound"
-        elif delta_bw >= 0.30 or (rho_t + rho_ct) >= 0.50:
+        elif rho_mem >= 0.40 and delta_bw < 0.25:
+            regime = "Memory-Bound"
+        elif delta_bw >= 0.30 or (rho_bx + rho_ct) >= 0.50:
             regime = "Bandwidth-Bound"
         else:
             regime = "Compute-Bound"
@@ -93,6 +114,10 @@ def sweep_crossover_phase_diagram(
                 rho_transfer=rho_t,
                 rho_contention=rho_ct,
                 rho_outstanding_stall=rho_os,
+                rho_arb_wait=rho_aw,
+                rho_bus_xfer=rho_bx,
+                rho_memory=rho_mem,
+                rho_resp_wait=rho_rw,
                 regime=regime,
             )
         )

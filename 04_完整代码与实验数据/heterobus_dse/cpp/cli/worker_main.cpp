@@ -7,11 +7,13 @@
 #endif
 #include <windows.h>
 #else
+#include <signal.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
 
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -24,20 +26,34 @@
 
 namespace {
 
+nlohmann::json execute_request_json(const nlohmann::json& j) {
+    try {
+        auto req = heterobus::parse_simulation_request(j);
+        return heterobus::run_systemc_simulation(req);
+    } catch (const std::exception& ex) {
+        return nlohmann::json{
+            {"schema_version", 2},
+            {"status", "error"},
+            {"error_message", ex.what()},
+        };
+    }
+}
+
 std::string execute_single_json(const std::string& line) {
     try {
         auto j = nlohmann::json::parse(line);
-        auto req = heterobus::parse_simulation_request(j);
-        auto res = heterobus::run_systemc_simulation(req);
-        return res.dump();
+        return execute_request_json(j).dump();
     } catch (const std::exception& ex) {
-        nlohmann::json err = {{"status", "error"}, {"error_message", ex.what()}};
-        return err.dump();
+        return nlohmann::json{
+            {"schema_version", 2},
+            {"status", "error"},
+            {"error_message", ex.what()},
+        }.dump();
     }
 }
 
 #ifdef _WIN32
-std::string run_isolated_win32(const std::wstring& exe_path, const std::string& line) {
+std::string run_isolated_win32(const std::wstring& exe_path, const std::string& line, int timeout_s) {
     SECURITY_ATTRIBUTES sa{};
     sa.nLength = sizeof(sa);
     sa.bInheritHandle = TRUE;
@@ -48,14 +64,14 @@ std::string run_isolated_win32(const std::wstring& exe_path, const std::string& 
     HANDLE child_stdout_wr = nullptr;
 
     if (!CreatePipe(&child_stdin_rd, &child_stdin_wr, &sa, 0)) {
-        return nlohmann::json({{"status", "error"}, {"error_message", "CreatePipe stdin failed"}}).dump();
+        return nlohmann::json({{"schema_version", 2}, {"status", "error"}, {"error_message", "CreatePipe stdin failed"}}).dump();
     }
     SetHandleInformation(child_stdin_wr, HANDLE_FLAG_INHERIT, 0);
 
     if (!CreatePipe(&child_stdout_rd, &child_stdout_wr, &sa, 0)) {
         CloseHandle(child_stdin_rd);
         CloseHandle(child_stdin_wr);
-        return nlohmann::json({{"status", "error"}, {"error_message", "CreatePipe stdout failed"}}).dump();
+        return nlohmann::json({{"schema_version", 2}, {"status", "error"}, {"error_message", "CreatePipe stdout failed"}}).dump();
     }
     SetHandleInformation(child_stdout_rd, HANDLE_FLAG_INHERIT, 0);
 
@@ -86,7 +102,7 @@ std::string run_isolated_win32(const std::wstring& exe_path, const std::string& 
     if (!ok) {
         CloseHandle(child_stdin_wr);
         CloseHandle(child_stdout_rd);
-        return nlohmann::json({{"status", "error"}, {"error_message", "CreateProcessA failed"}}).dump();
+        return nlohmann::json({{"schema_version", 2}, {"status", "error"}, {"error_message", "CreateProcess failed"}}).dump();
     }
 
     std::string payload = line + "\n";
@@ -106,6 +122,17 @@ std::string run_isolated_win32(const std::wstring& exe_path, const std::string& 
     }
     CloseHandle(child_stdin_wr);
 
+    DWORD wait_ms = timeout_s > 0 ? static_cast<DWORD>(timeout_s) * 1000u : INFINITE;
+    DWORD wait_rc = WaitForSingleObject(pi.hProcess, wait_ms);
+    if (wait_rc == WAIT_TIMEOUT) {
+        TerminateProcess(pi.hProcess, 124);
+        WaitForSingleObject(pi.hProcess, 1000);
+        CloseHandle(child_stdout_rd);
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+        return nlohmann::json({{"schema_version", 2}, {"status", "timeout"}, {"error_message", "worker child timed out"}}).dump();
+    }
+
     std::string result;
     char buf[4096];
     DWORD bytes_read = 0;
@@ -114,7 +141,8 @@ std::string run_isolated_win32(const std::wstring& exe_path, const std::string& 
     }
     CloseHandle(child_stdout_rd);
 
-    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD exit_code = 1;
+    GetExitCodeProcess(pi.hProcess, &exit_code);
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
 
@@ -122,27 +150,30 @@ std::string run_isolated_win32(const std::wstring& exe_path, const std::string& 
         result.pop_back();
     }
     if (result.empty()) {
-        return nlohmann::json({{"status", "error"}, {"error_message", "worker child exited without output"}}).dump();
+        return nlohmann::json({{"schema_version", 2}, {"status", "crashed"}, {"error_message", "worker child exited without output"}}).dump();
     }
     return result;
 }
 #else
-std::string run_isolated_posix(const std::string& line) {
+std::string run_isolated_posix(const std::string& line, int timeout_s) {
     int pipefd[2];
     if (pipe(pipefd) != 0) {
-        return nlohmann::json({{"status", "error"}, {"error_message", "pipe() failed"}}).dump();
+        return nlohmann::json({{"schema_version", 2}, {"status", "error"}, {"error_message", "pipe() failed"}}).dump();
     }
 
     pid_t pid = fork();
     if (pid < 0) {
         close(pipefd[0]);
         close(pipefd[1]);
-        return nlohmann::json({{"status", "error"}, {"error_message", "fork() failed"}}).dump();
+        return nlohmann::json({{"schema_version", 2}, {"status", "error"}, {"error_message", "fork() failed"}}).dump();
     }
 
     if (pid == 0) {
         close(pipefd[0]);
         dup2(STDERR_FILENO, STDOUT_FILENO);
+        if (timeout_s > 0) {
+            alarm(static_cast<unsigned int>(timeout_s));
+        }
         std::string out_str = execute_single_json(line);
         const char* ptr = out_str.data();
         size_t rem = out_str.size();
@@ -167,8 +198,27 @@ std::string run_isolated_posix(const std::string& line) {
     int status = 0;
     waitpid(pid, &status, 0);
 
+    if (WIFSIGNALED(status)) {
+        int sig = WTERMSIG(status);
+        if (sig == SIGALRM) {
+            return nlohmann::json({
+                {"schema_version", 2},
+                {"status", "timeout"},
+                {"error_message", "worker child timed out (SIGALRM)"},
+            }).dump();
+        }
+        return nlohmann::json({
+            {"schema_version", 2},
+            {"status", "crashed"},
+            {"error_message", "worker child killed by signal " + std::to_string(sig)},
+        }).dump();
+    }
     if (result.empty()) {
-        return nlohmann::json({{"status", "error"}, {"error_message", "worker child exited without output"}}).dump();
+        return nlohmann::json({
+            {"schema_version", 2},
+            {"status", "crashed"},
+            {"error_message", "worker child exited without output"},
+        }).dump();
     }
     return result;
 }
@@ -177,8 +227,8 @@ std::string run_isolated_posix(const std::string& line) {
 }  // namespace
 
 // Process-isolated persistent worker (NDJSON-over-Pipe).
-// Each simulation executes inside a clean child process (POSIX fork / Win32 CreateProcess)
-// so sc_simcontext is never reused across runs, eliminating singleton state leaks and crashes.
+// Supports request_id envelope {"request_id": ..., "timeout_s": ..., "request": ...}
+// and emits startup hello handshake {"hello": {"schema_version": 2, ...}}.
 int sc_main(int argc, char* argv[]) {
     std::ios::sync_with_stdio(false);
 
@@ -198,15 +248,61 @@ int sc_main(int argc, char* argv[]) {
     std::wstring self_exe(exe_buf, len > 0 ? len : 0);
 #endif
 
+    nlohmann::json hello = {
+        {"hello", {{"schema_version", 2}, {"protocol", "ndjson-v2"}}}
+    };
+    std::cout << hello.dump() << "\n" << std::flush;
+
     std::string line;
     while (std::getline(std::cin, line)) {
         if (line.empty()) continue;
+
+        bool wrapped = false;
+        std::string request_id;
+        int timeout_s = 30;
+        std::string req_payload = line;
+
+        try {
+            auto parsed = nlohmann::json::parse(line);
+            if (parsed.is_object() && parsed.contains("request_id") && parsed.contains("request")) {
+                wrapped = true;
+                request_id = parsed.at("request_id").get<std::string>();
+                timeout_s = std::clamp(parsed.value("timeout_s", 30), 1, 3600);
+                req_payload = parsed.at("request").dump();
+            }
+        } catch (const std::exception& ex) {
+            std::string err_out = nlohmann::json({
+                {"schema_version", 2},
+                {"status", "error"},
+                {"error_message", std::string("invalid JSON input: ") + ex.what()},
+            }).dump();
+            std::cout << err_out << "\n" << std::flush;
+            continue;
+        }
+
 #ifdef _WIN32
-        std::string out = run_isolated_win32(self_exe, line);
+        std::string out = run_isolated_win32(self_exe, req_payload, timeout_s);
 #else
-        std::string out = run_isolated_posix(line);
+        std::string out = run_isolated_posix(req_payload, timeout_s);
 #endif
-        std::cout << out << "\n" << std::flush;
+        if (wrapped) {
+            try {
+                auto res_j = nlohmann::json::parse(out);
+                nlohmann::json env = {
+                    {"request_id", request_id},
+                    {"result", std::move(res_j)},
+                };
+                std::cout << env.dump() << "\n" << std::flush;
+            } catch (const std::exception& ex) {
+                nlohmann::json env = {
+                    {"request_id", request_id},
+                    {"result", {{"schema_version", 2}, {"status", "crashed"}, {"error_message", ex.what()}}},
+                };
+                std::cout << env.dump() << "\n" << std::flush;
+            }
+        } else {
+            std::cout << out << "\n" << std::flush;
+        }
     }
     return 0;
 }

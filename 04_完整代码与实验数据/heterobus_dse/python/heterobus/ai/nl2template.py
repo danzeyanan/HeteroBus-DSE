@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import ValidationError
 
@@ -22,31 +22,60 @@ from heterobus.schemas.workload import TaskNode, WorkloadSpec
 from .llm_client import LLMClient
 
 NL2TEMPLATE_SYSTEM_PROMPT = (
-    "You are an expert SoC architect. Compile the user's natural-language heterogeneous SoC "
-    "scenario into a valid HeteroBus-DSE v2 SimulationRequest JSON object containing "
-    "'architecture' (topology, arbiter, bus_width_bits, bus_freq_mhz, masters, slaves) and "
-    "'workload' (name, description, tasks with acyclic deps and valid master_id/slave_id). "
+    "You are an expert SoC interconnect architect. Compile the user's natural-language heterogeneous SoC "
+    "scenario into a valid HeteroBus-DSE v2 SimulationRequest JSON object (extra fields are forbidden!).\n"
+    "Required JSON structure:\n"
+    "{\n"
+    '  "schema_version": 2,\n'
+    '  "architecture": {\n'
+    '    "topology": "shared_bus" | "crossbar" | "hierarchical_bus",\n'
+    '    "tlm_mode": "TLM_AT",\n'
+    '    "bus_width_bits": 32 | 64 | 128 | 256 | 512,\n'
+    '    "bus_freq_mhz": number in [50, 3000],\n'
+    '    "split_rw_channels": boolean,\n'
+    '    "arbiter": "FP" | "RR" | "WRR" | "DRR" | "TDMA" | "AXI4_QOS",\n'
+    '    "ingress_fifo_depth": integer in [1, 128],\n'
+    '    "max_burst_beats": integer in [1, 256],\n'
+    '    "masters": [{"id": str, "kind": "CPU"|"VPU"|"CIM", "priority": 0..15, "weight": 1..64, '
+    '"qos": 0..15, "max_outstanding": 1..64, "cim_macro": {"num_macros": 1..64}}],\n'
+    '    "slaves": [{"id": str, "kind": "SimpleSRAM"|"BankedDRAM", "base_addr": int>=0, '
+    '"size_bytes": int>=4096, "page_policy": "open_page"|"closed_page"}]\n'
+    "  },\n"
+    '  "workload": {\n'
+    '    "name": str,\n'
+    '    "tasks": [{"id": str, "master_id": str, "slave_id": str, "op": "READ"|"WRITE", '
+    '"base_addr": int, "total_bytes": int>=1, "compute_time_ns": float>=0, "qos": 0..15, '
+    '"deps": [str], "tag": "normal"|"cim_weight_reload"|"cim_activation"|"vpu_stream"|"cpu_ctrl"}]\n'
+    "  }\n"
+    "}\n"
+    "Invariants enforced: unique master/slave/task IDs, non-overlapping slave address ranges, "
+    "task [base_addr, base_addr+total_bytes) inside its slave's range, acyclic task deps, "
+    "and topological order per master. If the user asks for an illegal/impossible parameter, "
+    "attempt to reflect the user's request faithfully or fix only if explicitly repairing. "
     "Return ONLY valid JSON."
 )
 
 NL2TEMPLATE_REPAIR_SYSTEM_PROMPT = (
     "You are an expert SoC architect repairing an invalid HeteroBus-DSE v2 SimulationRequest JSON. "
-    "Fix ALL Pydantic ValidationError invariant violations (overlapping slave addresses, duplicate "
-    "IDs, DAG cycles, invalid master/slave references, out-of-range parameters) while preserving "
-    "the user's original intent. Return ONLY the corrected JSON object."
+    "Fix ALL Pydantic ValidationError invariant violations (extra forbidden fields, non-power-of-2 "
+    "bus_width_bits, out-of-range max_burst_beats, overlapping slave addresses, duplicate IDs, "
+    "DAG cycles, unknown master/slave references, zero-byte tasks) while preserving the user's valid "
+    "constraints. Return ONLY the corrected JSON object."
 )
 
 
 @dataclass(frozen=True)
 class NLCompileResult:
-    request: SimulationRequest
+    request: SimulationRequest | None
     repair_rounds: int
     guardrail_log: list[str]
-    smoke_sim_ok: bool
+    smoke_sim_ok: bool | None
+    source: Literal["llm", "llm_repaired", "rule_parser", "failed"] = "failed"
+    validation_passed: bool = False
 
 
 def _deterministic_nl_parse(prompt: str) -> dict[str, Any]:
-    """Deterministic offline NL parser extracting intent for offline CI & reproducible demos."""
+    """Deterministic offline NL parser extracting intent ONLY when explicitly requested offline."""
     text = prompt.lower()
     topology = "shared_bus"
     if "crossbar" in text or "交叉开关" in text:
@@ -140,64 +169,90 @@ class NL2TemplateCompiler:
         self,
         prompt: str,
         pool: PersistentSystemCPool | None = None,
-        max_repairs: int = 3,
+        max_repairs: int = 2,
+        allow_rule_fallback: bool = False,
     ) -> NLCompileResult:
         log: list[str] = []
+        used_rule_parser = False
         raw_dict: dict[str, Any]
+
         if self.llm.can_query:
-            try:
-                raw_dict = self.llm.chat_json(NL2TEMPLATE_SYSTEM_PROMPT, prompt)
-                log.append(f"Layer 0: Compiled via LLMClient (mode={self.llm.mode}).")
-            except Exception as ex:
-                raw_dict = _deterministic_nl_parse(prompt)
-                log.append(f"Layer 0: LLM fallback ({ex}); used deterministic offline parser.")
-        else:
+            raw_dict = self.llm.chat_json(NL2TEMPLATE_SYSTEM_PROMPT, prompt)
+            log.append(f"Layer 0: Compiled via LLMClient (mode={self.llm.mode}).")
+        elif allow_rule_fallback:
             raw_dict = _deterministic_nl_parse(prompt)
-            log.append("Layer 0: Compiled via deterministic offline NL parser (no API key).")
+            used_rule_parser = True
+            log.append("Layer 0: Compiled via explicit deterministic offline rule parser.")
+        else:
+            raise RuntimeError(
+                "NL2TemplateCompiler has no active LLMClient and allow_rule_fallback=False."
+            )
 
         req: SimulationRequest | None = None
         repairs = 0
         for attempt in range(max_repairs + 1):
             try:
-                # Layer 1 & 2: Pydantic v2 Schema + DAG cycle + address/connectivity validation
                 req = SimulationRequest.model_validate(raw_dict)
                 log.append(f"Layer 1-2: Schema & connectivity invariants passed (attempt {attempt + 1}).")
                 break
             except ValidationError as err:
-                repairs += 1
                 err_summary = err.json(indent=2)
                 log.append(
-                    f"Layer 1-2 repair #{repairs}: caught {len(err.errors())} Pydantic invariant errors."
+                    f"Layer 1-2 validation failure #{attempt + 1}: caught {len(err.errors())} Pydantic invariant errors."
                 )
                 if attempt < max_repairs and self.llm.can_query:
-                    # Genuine self-repair: feed exact Pydantic ValidationError stack back to LLMClient
+                    repairs += 1
                     repair_prompt = (
                         f"Original user prompt:\n{prompt}\n\n"
                         f"Invalid JSON candidate:\n{json.dumps(raw_dict, ensure_ascii=False)}\n\n"
                         f"Pydantic ValidationError trace:\n{err_summary}\n\n"
                         "Return the corrected SimulationRequest JSON."
                     )
-                    try:
-                        raw_dict = self.llm.chat_json(NL2TEMPLATE_REPAIR_SYSTEM_PROMPT, repair_prompt)
-                        log.append(f"Layer 1-2 repair #{repairs}: LLM self-repair response received.")
-                        continue
-                    except Exception as ex:
-                        log.append(f"Layer 1-2 repair #{repairs}: LLM repair failed ({ex}); falling back.")
-                raw_dict = _deterministic_nl_parse(prompt)
+                    raw_dict = self.llm.chat_json(NL2TEMPLATE_REPAIR_SYSTEM_PROMPT, repair_prompt)
+                    log.append(f"Layer 1-2 repair #{repairs}: LLM self-repair response received.")
+                else:
+                    if allow_rule_fallback and not used_rule_parser:
+                        raw_dict = _deterministic_nl_parse(prompt)
+                        used_rule_parser = True
+                        try:
+                            req = SimulationRequest.model_validate(raw_dict)
+                            log.append("Layer 1-2: Explicit rule parser fallback passed validation.")
+                        except ValidationError:
+                            req = None
+                    break
 
-        assert req is not None
-        smoke_ok = True
+        if req is None:
+            return NLCompileResult(
+                request=None,
+                repair_rounds=repairs,
+                guardrail_log=log,
+                smoke_sim_ok=False if pool is not None else None,
+                source="failed",
+                validation_passed=False,
+            )
+
+        smoke_ok: bool | None = None
         if pool is not None:
-            # Layer 3: Deadlock-free SystemC AT smoke simulation
             res = pool.run(req)
             smoke_ok = res.status == "ok" and res.total_transactions > 0
             log.append(
                 f"Layer 3: SystemC AT smoke test {'PASSED' if smoke_ok else 'FAILED'} "
                 f"({res.total_transactions} bursts, {res.system_throughput_gbps:.2f} GB/s)."
             )
+
+        src: Literal["llm", "llm_repaired", "rule_parser", "failed"]
+        if used_rule_parser:
+            src = "rule_parser"
+        elif repairs > 0:
+            src = "llm_repaired"
+        else:
+            src = "llm"
+
         return NLCompileResult(
             request=req,
             repair_rounds=repairs,
             guardrail_log=log,
             smoke_sim_ok=smoke_ok,
+            source=src,
+            validation_passed=True,
         )

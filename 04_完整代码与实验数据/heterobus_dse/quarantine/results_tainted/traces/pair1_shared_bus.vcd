@@ -1,0 +1,656 @@
+$date
+     Dec 14, 2026       05:06:36
+$end
+
+$version
+ SystemC 3.0.1-Accellera --- Dec 14 2026 03:32:24
+$end
+
+$timescale
+     1 ps
+$end
+
+$scope module SystemC $end
+$scope module bus $end
+$var wire   32  aaaaa  active_master [31:0]  $end
+$var wire   32  aaaab  pending_reqs [31:0]  $end
+$upscope $end
+$upscope $end
+$enddefinitions  $end
+
+$comment
+All initial values are dumped below at time 0 sec = 0 timescale units.
+$end
+
+$dumpvars
+b0 aaaaa
+b10000 aaaab
+$end
+
+#2500
+b1 aaaaa
+b1111 aaaab
+
+#5000
+b10 aaaaa
+b1110 aaaab
+
+#7500
+b1 aaaaa
+b1101 aaaab
+
+#10000
+b10 aaaaa
+b1100 aaaab
+
+#12500
+b1 aaaaa
+b1011 aaaab
+
+#15000
+b10 aaaaa
+b1010 aaaab
+
+#17500
+b1 aaaaa
+b1001 aaaab
+
+#20000
+b10 aaaaa
+b1000 aaaab
+
+#22500
+b1 aaaaa
+b111 aaaab
+
+#25000
+b10 aaaaa
+b110 aaaab
+
+#27500
+b1 aaaaa
+b101 aaaab
+
+#30000
+b10 aaaaa
+b100 aaaab
+
+#32500
+b1 aaaaa
+b11 aaaab
+
+#35000
+b10 aaaaa
+b10 aaaab
+
+#37500
+b1 aaaaa
+b1 aaaab
+
+#40000
+b10 aaaaa
+b0 aaaab
+
+#44000
+b1 aaaaa
+
+#47500
+b0 aaaaa
+
+#64000
+b10 aaaaa
+
+#84000
+b1 aaaaa
+
+#98250
+b0 aaaaa
+
+#104000
+b10 aaaaa
+
+#124000
+b1 aaaaa
+
+#164000
+b10 aaaaa
+
+#204000
+b1 aaaaa
+
+#224000
+b10 aaaaa
+
+#244000
+b1 aaaaa
+
+#264000
+b10 aaaaa
+
+#284000
+b1 aaaaa
+
+#304000
+b10 aaaaa
+
+#324000
+b1 aaaaa
+
+#344000
+b10 aaaaa
+
+#364000
+b1 aaaaa
+
+#384000
+b10 aaaaa
+
+#404000
+b1 aaaaa
+
+#429000
+b10 aaaaa
+
+#439000
+b0 aaaaa
+
+#449000
+b1 aaaaa
+
+#489000
+b10 aaaaa
+
+#489750
+b1 aaaab
+
+#491500
+b0 aaaaa
+b0 aaaab
+
+#509000
+b10 aaaaa
+
+#529000
+b1 aaaaa
+
+#549000
+b10 aaaaa
+
+#569000
+b1 aaaaa
+
+#589000
+b10 aaaaa
+
+#609000
+b1 aaaaa
+
+#629000
+b10 aaaaa
+
+#649000
+b1 aaaaa
+
+#669000
+b10 aaaaa
+
+#689000
+b1 aaaaa
+
+#709000
+b10 aaaaa
+
+#729000
+b1 aaaaa
+
+#749000
+b10 aaaaa
+
+#769000
+b1 aaaaa
+
+#814000
+b10 aaaaa
+
+#824000
+b0 aaaaa
+
+#834000
+b10 aaaaa
+
+#854000
+b1 aaaaa
+
+#874000
+b10 aaaaa
+
+#894000
+b1 aaaaa
+
+#914000
+b10 aaaaa
+
+#934000
+b1 aaaaa
+
+#954000
+b10 aaaaa
+
+#974000
+b1 aaaaa
+
+#994000
+b10 aaaaa
+
+#1334000
+b111 aaaab
+
+#1356500
+b1 aaaaa
+b110 aaaab
+
+#1374000
+b10 aaaaa
+
+#1379000
+b1 aaaaa
+b101 aaaab
+
+#1385750
+b110 aaaab
+
+#1394000
+b10 aaaaa
+
+#1394250
+b111 aaaab
+
+#1401500
+b1 aaaaa
+b110 aaaab
+
+#1414000
+b10 aaaaa
+
+#1416750
+b111 aaaab
+
+#1424000
+b1 aaaaa
+b110 aaaab
+
+#1434000
+b10 aaaaa
+
+#1439250
+b111 aaaab
+
+#1446500
+b1 aaaaa
+b110 aaaab
+
+#1454000
+b10 aaaaa
+
+#1461750
+b111 aaaab
+
+#1469000
+b1 aaaaa
+b110 aaaab
+
+#1474000
+b10 aaaaa
+
+#1484250
+b111 aaaab
+
+#1491500
+b1 aaaaa
+b110 aaaab
+
+#1494000
+b10 aaaaa
+
+#1506750
+b111 aaaab
+
+#1514000
+b110 aaaab
+
+#1529250
+b111 aaaab
+
+#1536500
+b1 aaaaa
+b110 aaaab
+
+#1551750
+b111 aaaab
+
+#1554000
+b10 aaaaa
+
+#1559000
+b1 aaaaa
+b110 aaaab
+
+#1574000
+b10 aaaaa
+
+#1574250
+b111 aaaab
+
+#1581500
+b1 aaaaa
+b110 aaaab
+
+#1594000
+b10 aaaaa
+
+#1596750
+b111 aaaab
+
+#1604000
+b1 aaaaa
+b110 aaaab
+
+#1614000
+b10 aaaaa
+
+#1619250
+b111 aaaab
+
+#1626500
+b1 aaaaa
+b110 aaaab
+
+#1634000
+b10 aaaaa
+
+#1641750
+b111 aaaab
+
+#1649000
+b1 aaaaa
+b110 aaaab
+
+#1654000
+b10 aaaaa
+
+#1664250
+b111 aaaab
+
+#1671500
+b1 aaaaa
+b110 aaaab
+
+#1674000
+b10 aaaaa
+
+#1686750
+b111 aaaab
+
+#1694000
+b110 aaaab
+
+#1709250
+b111 aaaab
+
+#1716500
+b1 aaaaa
+b110 aaaab
+
+#1734000
+b10 aaaaa
+
+#1739000
+b1 aaaaa
+b101 aaaab
+
+#1754000
+b10 aaaaa
+
+#1754250
+b110 aaaab
+
+#1759750
+b111 aaaab
+
+#1761500
+b1 aaaaa
+b110 aaaab
+
+#1774000
+b10 aaaaa
+
+#1776750
+b111 aaaab
+
+#1784000
+b1 aaaaa
+b110 aaaab
+
+#1794000
+b10 aaaaa
+
+#1799250
+b111 aaaab
+
+#1806500
+b1 aaaaa
+b110 aaaab
+
+#1821750
+b111 aaaab
+
+#1829000
+b110 aaaab
+
+#1844250
+b111 aaaab
+
+#1851500
+b110 aaaab
+
+#1866750
+b111 aaaab
+
+#1874000
+b110 aaaab
+
+#1889250
+b111 aaaab
+
+#1896500
+b110 aaaab
+
+#1919000
+b101 aaaab
+
+#1941500
+b100 aaaab
+
+#1964000
+b11 aaaab
+
+#1986500
+b10 aaaab
+
+#2004000
+b10 aaaaa
+b1001 aaaab
+
+#2006500
+b1000 aaaab
+
+#2009000
+b110 aaaab
+
+#2011500
+b101 aaaab
+
+#2014000
+b100 aaaab
+
+#2016500
+b11 aaaab
+
+#2019000
+b10 aaaab
+
+#2021500
+b1 aaaab
+
+#2031500
+b1 aaaaa
+b0 aaaab
+
+#2040500
+b10 aaaaa
+
+#2109250
+b1 aaaaa
+b111 aaaab
+
+#2111750
+b110 aaaab
+
+#2114250
+b101 aaaab
+
+#2116750
+b100 aaaab
+
+#2119250
+b11 aaaab
+
+#2120500
+b100 aaaab
+
+#2121750
+b10 aaaaa
+b11 aaaab
+
+#2124250
+b1 aaaaa
+b10 aaaab
+
+#2126750
+b1 aaaab
+
+#2129250
+b0 aaaab
+
+#2140500
+b10 aaaaa
+
+#2280500
+b1 aaaaa
+
+#2360500
+b10 aaaaa
+
+#2380500
+b1 aaaaa
+
+#2460500
+b10 aaaaa
+
+#2600500
+b1 aaaaa
+
+#2680500
+b10 aaaaa
+
+#2700500
+b1 aaaaa
+
+#2780500
+b10 aaaaa
+
+#2920500
+b1 aaaaa
+
+#3000500
+b10 aaaaa
+
+#3020500
+b1 aaaaa
+
+#3100500
+b10 aaaaa
+
+#3990500
+b111 aaaab
+
+#4013000
+b110 aaaab
+
+#4026250
+b111 aaaab
+
+#4035500
+b110 aaaab
+
+#4048750
+b111 aaaab
+
+#4058000
+b110 aaaab
+
+#4071250
+b111 aaaab
+
+#4080500
+b110 aaaab
+
+#4093750
+b111 aaaab
+
+#4103000
+b110 aaaab
+
+#4116250
+b111 aaaab
+
+#4125500
+b110 aaaab
+
+#4138750
+b111 aaaab
+
+#4148000
+b110 aaaab
+
+#4161250
+b111 aaaab
+
+#4170500
+b110 aaaab
+
+#4183750
+b111 aaaab
+
+#4193000
+b110 aaaab
+
+#4215500
+b101 aaaab
+
+#4238000
+b100 aaaab
+
+#4260500
+b11 aaaab
+
+#4283000
+b10 aaaab
+
+#4305500
+b1 aaaab
+
+#4328000
+b0 aaaab
+
+#4383750

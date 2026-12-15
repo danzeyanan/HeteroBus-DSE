@@ -1,4 +1,4 @@
-"""Four-quadrant orthogonal time attribution and structured bottleneck diagnostic engine."""
+"""Six-state orthogonal time attribution and structured bottleneck diagnostic engine."""
 
 from __future__ import annotations
 
@@ -29,29 +29,53 @@ def diagnose_bottlenecks(
     arch: ArchitectureSpec,
     res: SimulationResult,
 ) -> BottleneckDiagnosis:
-    """Compute weighted 4-quadrant orthogonal breakdown and actionable root-cause diagnosis."""
+    """Compute 6-state orthogonal wall-clock breakdown and actionable root-cause diagnosis."""
     tot_comp = sum(m.compute_time_ps for m in res.masters.values())
-    tot_xfer = sum(m.transfer_time_ps for m in res.masters.values())
-    tot_cont = sum(m.contention_time_ps for m in res.masters.values())
     tot_ost = sum(m.outstanding_stall_ps for m in res.masters.values())
-    denom = float(max(1, tot_comp + tot_xfer + tot_cont + tot_ost))
+
+    has_six_state = any(
+        (m.arb_wait_time_ps + m.bus_xfer_time_ps + m.memory_time_ps + m.resp_wait_time_ps) > 0
+        for m in res.masters.values()
+    )
+    if has_six_state:
+        tot_arb = sum(m.arb_wait_time_ps for m in res.masters.values())
+        tot_bx = sum(m.bus_xfer_time_ps for m in res.masters.values())
+        tot_mem = sum(m.memory_time_ps for m in res.masters.values())
+        tot_rw = sum(m.resp_wait_time_ps for m in res.masters.values())
+        tot_xfer = tot_bx + tot_mem
+        tot_cont = tot_arb + tot_rw
+        denom = float(max(1, tot_comp + tot_ost + tot_arb + tot_bx + tot_mem + tot_rw))
+    else:
+        tot_xfer = sum(m.transfer_time_ps for m in res.masters.values())
+        tot_cont = sum(m.contention_time_ps for m in res.masters.values())
+        tot_arb = tot_cont
+        tot_bx = tot_xfer
+        tot_mem = 0
+        tot_rw = 0
+        denom = float(max(1, tot_comp + tot_xfer + tot_cont + tot_ost))
 
     q = {
         "rho_compute": tot_comp / denom,
         "rho_transfer": tot_xfer / denom,
         "rho_contention": tot_cont / denom,
         "rho_outstanding_stall": tot_ost / denom,
+        "rho_arb_wait": tot_arb / denom,
+        "rho_bus_xfer": tot_bx / denom,
+        "rho_memory": tot_mem / denom,
+        "rho_resp_wait": tot_rw / denom,
     }
 
     cpu_m = next((m for m in res.masters.values() if m.kind == "CPU"), None)
-    cpu_p99 = cpu_m.p99_latency_ns if cpu_m else 0.0
+    cpu_p99 = cpu_m.p99_latency_ns if (cpu_m and cpu_m.transactions > 0) else 0.0
 
     dram_total = res.dram_row_hits + res.dram_row_conflicts
     dram_conflict_rate = (res.dram_row_conflicts / float(dram_total)) if dram_total > 0 else 0.0
 
-    # Classify dominant bottleneck regime
+    # Classify dominant bottleneck regime across 6-state attribution
     if q["rho_outstanding_stall"] >= 0.35:
         regime = "Outstanding-Latency-Bound"
+    elif q["rho_memory"] >= 0.35 and q["rho_memory"] >= (q["rho_bus_xfer"] + q["rho_arb_wait"]):
+        regime = "Memory-Bound"
     elif (q["rho_transfer"] + q["rho_contention"]) >= 0.50:
         regime = "Bandwidth-Bound"
     else:
@@ -69,6 +93,12 @@ def diagnose_bottlenecks(
         if arch.arbiter in ("RR", "TDMA"):
             actions.append("Switch arbiter to DRR or AXI4_QOS with aging to protect tail latency")
 
+    if q["rho_memory"] >= 0.30:
+        root_causes.append(
+            f"Memory controller queuing & row access bottleneck ({q['rho_memory']*100:.1f}% of active time)"
+        )
+        actions.append("Increase CIM on-chip macros or memory port bandwidth / open-page locality")
+
     if q["rho_outstanding_stall"] >= 0.25:
         root_causes.append(
             f"Little's Law concurrency stall ({q['rho_outstanding_stall']*100:.1f}% waiting on Outstanding IDs)"
@@ -81,7 +111,7 @@ def diagnose_bottlenecks(
         )
         actions.append("Increase CIM num_macros or array size to reduce off-chip weight tiling")
 
-    if q["rho_transfer"] >= 0.40 and arch.bus_width_bits < 256:
+    if q["rho_bus_xfer"] >= 0.40 and arch.bus_width_bits < 256:
         root_causes.append(
             f"Data transfer beats saturate narrow {arch.bus_width_bits}-bit bus"
         )

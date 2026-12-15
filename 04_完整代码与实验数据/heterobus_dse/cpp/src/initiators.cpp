@@ -10,7 +10,7 @@ namespace {
 
 struct SweepEvent {
     uint64_t time_ps = 0;
-    int state_id = 0;  // 0=Compute, 1=OutstandingStall, 2=Contention, 3=Transfer
+    int state_id = 0;  // 0=Compute, 1=OutstandingStall, 2=ArbWait, 3=BusXfer, 4=Memory, 5=RespWait
     int delta = 0;     // +1 start, -1 end
 };
 
@@ -35,7 +35,9 @@ HeteroInitiatorSC::HeteroInitiatorSC(
       dag_state_(dag_state),
       pool_(pool),
       trace_exporter_(trace_exporter),
-      quantum_ns_(quantum_ns) {
+      quantum_ns_(quantum_ns),
+      task_bursts_issued_(tasks_.size(), false),
+      task_inflight_(tasks_.size(), 0) {
     socket.register_nb_transport_bw(this, &HeteroInitiatorSC::nb_transport_bw);
     SC_THREAD(run_thread);
 }
@@ -44,7 +46,8 @@ QuadrantWallPs HeteroInitiatorSC::compute_orthogonal_quadrants() const {
     std::vector<SweepEvent> events;
     events.reserve(
         2 * (compute_intervals_.size() + stall_intervals_.size() +
-             contention_intervals_.size() + transfer_intervals_.size()));
+             arb_wait_intervals_.size() + bus_xfer_intervals_.size() +
+             memory_intervals_.size() + resp_wait_intervals_.size()));
 
     auto push_all = [&](const std::vector<std::pair<uint64_t, uint64_t>>& ivs, int sid) {
         for (const auto& iv : ivs) {
@@ -56,8 +59,10 @@ QuadrantWallPs HeteroInitiatorSC::compute_orthogonal_quadrants() const {
     };
     push_all(compute_intervals_, 0);
     push_all(stall_intervals_, 1);
-    push_all(contention_intervals_, 2);
-    push_all(transfer_intervals_, 3);
+    push_all(arb_wait_intervals_, 2);
+    push_all(bus_xfer_intervals_, 3);
+    push_all(memory_intervals_, 4);
+    push_all(resp_wait_intervals_, 5);
 
     if (events.empty()) {
         return {};
@@ -68,7 +73,7 @@ QuadrantWallPs HeteroInitiatorSC::compute_orthogonal_quadrants() const {
     });
 
     QuadrantWallPs out;
-    int active[4] = {0, 0, 0, 0};
+    int active[6] = {0, 0, 0, 0, 0, 0};
     size_t i = 0;
     uint64_t prev_t = events[0].time_ps;
 
@@ -76,16 +81,26 @@ QuadrantWallPs HeteroInitiatorSC::compute_orthogonal_quadrants() const {
         uint64_t cur_t = events[i].time_ps;
         if (cur_t > prev_t) {
             uint64_t dt = cur_t - prev_t;
-            // Strict residency priority: Compute > Contention > Transfer > OutstandingStall
-            // (active bus beats & arbitration contention take precedence over outstanding-ID wait)
+            // Strict mutually-exclusive priority:
+            // Compute > ArbWait > BusXfer > OutstandingStall > Memory > RespWait
+            bool any_active = true;
             if (active[0] > 0) {
                 out.compute_ps += dt;
             } else if (active[2] > 0) {
-                out.contention_ps += dt;
+                out.arb_wait_ps += dt;
             } else if (active[3] > 0) {
-                out.transfer_ps += dt;
+                out.bus_xfer_ps += dt;
             } else if (active[1] > 0) {
                 out.stall_ps += dt;
+            } else if (active[4] > 0) {
+                out.memory_ps += dt;
+            } else if (active[5] > 0) {
+                out.resp_wait_ps += dt;
+            } else {
+                any_active = false;
+            }
+            if (any_active) {
+                out.active_window_ps += dt;
             }
             prev_t = cur_t;
         }
@@ -107,6 +122,9 @@ tlm::tlm_sync_enum HeteroInitiatorSC::nb_transport_bw(
         return tlm::TLM_ACCEPTED;
     }
     if (phase == tlm::BEGIN_RESP) {
+        if (gp.get_response_status() == tlm::TLM_ADDRESS_ERROR_RESPONSE) {
+            address_errors_++;
+        }
         auto* ext = gp.get_extension<Axi4Extension>();
         uint64_t now_ps = static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
         if (ext != nullptr) {
@@ -118,18 +136,27 @@ tlm::tlm_sync_enum HeteroInitiatorSC::nb_transport_bw(
                 cim_weight_reload_bytes_ += ext->size_bytes;
             }
 
-            // Record exact non-overlapping intervals [issue_ps, grant_ps) and [grant_ps, complete_ps)
-            uint64_t grant_t = (ext->grant_ps >= ext->issue_ps)
-                                   ? std::min(ext->grant_ps, now_ps)
-                                   : std::min(ext->issue_ps + ext->contention_ps, now_ps);
-            if (grant_t > ext->issue_ps) {
-                contention_intervals_.emplace_back(ext->issue_ps, grant_t);
+            // Exact partition of [issue_ps, complete_ps) into 6-state intervals:
+            // arb_wait -> req_xfer -> memory (queue+access) -> resp_wait -> resp_xfer
+            uint64_t t0 = ext->issue_ps;
+            uint64_t t1 = std::min(now_ps, t0 + ext->arb_wait_ps);
+            if (t1 > t0) {
+                arb_wait_intervals_.emplace_back(t0, t1);
             }
-            uint64_t bus_tx_end = (ext->transfer_ps > 0)
-                                      ? std::min(now_ps, grant_t + ext->transfer_ps)
-                                      : now_ps;
-            if (bus_tx_end > grant_t) {
-                transfer_intervals_.emplace_back(grant_t, bus_tx_end);
+            uint64_t t2 = std::min(now_ps, t1 + ext->req_xfer_ps);
+            if (t2 > t1) {
+                bus_xfer_intervals_.emplace_back(t1, t2);
+            }
+            uint64_t t3 = std::min(now_ps, t2 + ext->mem_queue_ps + ext->target_ps);
+            if (t3 > t2) {
+                memory_intervals_.emplace_back(t2, t3);
+            }
+            uint64_t t4 = std::min(now_ps, t3 + ext->resp_wait_ps);
+            if (t4 > t3) {
+                resp_wait_intervals_.emplace_back(t3, t4);
+            }
+            if (now_ps > t4) {
+                bus_xfer_intervals_.emplace_back(t4, now_ps);
             }
 
             if (trace_exporter_ != nullptr) {
@@ -143,7 +170,7 @@ tlm::tlm_sync_enum HeteroInitiatorSC::nb_transport_bw(
                 ev.slave_id = ext->slave_id;
                 ev.bytes = ext->size_bytes;
                 ev.beats = ext->burst_beats;
-                ev.contention_ps = ext->contention_ps;
+                ev.contention_ps = ext->arb_wait_ps;
                 trace_exporter_->record(std::move(ev));
             }
             if (dag_state_->record_tx_details &&
@@ -159,10 +186,21 @@ tlm::tlm_sync_enum HeteroInitiatorSC::nb_transport_bw(
                 rec.issue_ps = ext->issue_ps;
                 rec.complete_ps = now_ps;
                 rec.latency_ps = lat_ps;
-                rec.contention_ps = ext->contention_ps;
+                rec.contention_ps = ext->arb_wait_ps;
                 rec.target_ps = ext->target_ps;
                 rec.bridge_ps = ext->bridge_ps;
+                rec.mem_queue_ps = ext->mem_queue_ps;
+                rec.resp_wait_ps = ext->resp_wait_ps;
                 dag_state_->tx_records.push_back(std::move(rec));
+            }
+        }
+
+        auto it_ti = gp_task_idx_.find(&gp);
+        if (it_ti != gp_task_idx_.end()) {
+            size_t ti = it_ti->second;
+            gp_task_idx_.erase(it_ti);
+            if (ti < task_inflight_.size()) {
+                task_inflight_[ti] = std::max(0, task_inflight_[ti] - 1);
             }
         }
 
@@ -179,6 +217,121 @@ tlm::tlm_sync_enum HeteroInitiatorSC::nb_transport_bw(
     return tlm::TLM_ACCEPTED;
 }
 
+void HeteroInitiatorSC::issue_task_bursts_at(
+    size_t task_idx,
+    bool is_lt,
+    tlm_utils::tlm_quantumkeeper& qk) {
+    if (task_bursts_issued_[task_idx]) return;
+    task_bursts_issued_[task_idx] = true;
+
+    const auto& task = tasks_[task_idx];
+    const uint64_t beat_bytes = arch_.beat_bytes();
+    const uint64_t max_burst = static_cast<uint64_t>(arch_.max_burst_beats);
+    auto bursts = split_axi4_bursts(task.base_addr, task.total_bytes, beat_bytes, max_burst);
+    bool is_write = (task.op == "WRITE");
+
+    for (const auto& b : bursts) {
+        if (is_lt) {
+            tlm::tlm_generic_payload* gp = pool_->allocate();
+            gp->set_command(is_write ? tlm::TLM_WRITE_COMMAND : tlm::TLM_READ_COMMAND);
+            gp->set_address(b.addr);
+            gp->set_data_length(static_cast<unsigned int>(b.size_bytes));
+            auto* ext = gp->get_extension<Axi4Extension>();
+            *ext = Axi4Extension{};
+            ext->tx_id = dag_state_->next_tx_id++;
+            ext->master_idx = master_idx_;
+            ext->task_id = task.id;
+            ext->master_id = spec_.id;
+            ext->slave_id = task.slave_id;
+            ext->tag = task.tag;
+            ext->burst_beats = b.n_beats;
+            ext->size_bytes = b.size_bytes;
+            ext->qos = (task.qos >= 0) ? task.qos : spec_.qos;
+            ext->priority = spec_.priority;
+            ext->weight = spec_.weight;
+            ext->is_write = is_write;
+
+            sc_core::sc_time delay = qk.get_local_time();
+            uint64_t issue_ps = static_cast<uint64_t>(
+                (sc_core::sc_time_stamp() + delay).to_seconds() * 1e12 + 0.5);
+            ext->issue_ps = issue_ps;
+            sc_core::sc_time before = delay;
+            socket->b_transport(*gp, delay);
+            sc_core::sc_time tx_dur = delay - before;
+            uint64_t lat_ps = static_cast<uint64_t>(tx_dur.to_seconds() * 1e12 + 0.5);
+            qk.set(delay);
+            if (qk.need_sync()) {
+                qk.sync();
+            }
+
+            latencies_ps_.push_back(lat_ps);
+            total_bytes_ += b.size_bytes;
+            if (task.tag == "cim_weight_reload") {
+                cim_weight_reload_bytes_ += b.size_bytes;
+            }
+            if (ext->target_ps > 0 && lat_ps > ext->target_ps) {
+                uint64_t bus_ps = lat_ps - ext->target_ps;
+                uint64_t req_bus = bus_ps / 2;
+                bus_xfer_intervals_.emplace_back(issue_ps, issue_ps + req_bus);
+                memory_intervals_.emplace_back(issue_ps + req_bus, issue_ps + req_bus + ext->target_ps);
+                bus_xfer_intervals_.emplace_back(issue_ps + req_bus + ext->target_ps, issue_ps + lat_ps);
+            } else if (lat_ps > 0) {
+                bus_xfer_intervals_.emplace_back(issue_ps, issue_ps + lat_ps);
+            }
+            gp->release();
+        } else {
+            if (inflight_count_ >= spec_.max_outstanding) {
+                uint64_t stall_start =
+                    static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
+                while (inflight_count_ >= spec_.max_outstanding) {
+                    wait(resp_done_event_);
+                }
+                uint64_t stall_end =
+                    static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
+                if (stall_end > stall_start) {
+                    stall_intervals_.emplace_back(stall_start, stall_end);
+                }
+            }
+
+            tlm::tlm_generic_payload* gp = pool_->allocate();
+            gp->set_command(is_write ? tlm::TLM_WRITE_COMMAND : tlm::TLM_READ_COMMAND);
+            gp->set_address(b.addr);
+            gp->set_data_length(static_cast<unsigned int>(b.size_bytes));
+            auto* ext = gp->get_extension<Axi4Extension>();
+            *ext = Axi4Extension{};
+            ext->tx_id = dag_state_->next_tx_id++;
+            ext->master_idx = master_idx_;
+            ext->task_id = task.id;
+            ext->master_id = spec_.id;
+            ext->slave_id = task.slave_id;
+            ext->tag = task.tag;
+            ext->burst_beats = b.n_beats;
+            ext->size_bytes = b.size_bytes;
+            ext->qos = (task.qos >= 0) ? task.qos : spec_.qos;
+            ext->priority = spec_.priority;
+            ext->weight = spec_.weight;
+            ext->is_write = is_write;
+            ext->issue_ps =
+                static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
+            ext->grant_ps = ext->issue_ps;
+
+            gp_task_idx_[gp] = task_idx;
+            task_inflight_[task_idx]++;
+            inflight_count_++;
+
+            tlm::tlm_phase phase = tlm::BEGIN_REQ;
+            sc_core::sc_time delay = sc_core::SC_ZERO_TIME;
+            tlm::tlm_sync_enum status = socket->nb_transport_fw(*gp, phase, delay);
+            if (status == tlm::TLM_ACCEPTED) {
+                waiting_end_req_ = true;
+                while (waiting_end_req_) {
+                    wait(end_req_event_);
+                }
+            }
+        }
+    }
+}
+
 void HeteroInitiatorSC::run_thread() {
     const bool is_lt = (arch_.tlm_mode == "TLM_LT");
     tlm_utils::tlm_quantumkeeper qk;
@@ -187,119 +340,18 @@ void HeteroInitiatorSC::run_thread() {
         qk.reset();
     }
 
-    const uint64_t beat_bytes = arch_.beat_bytes();
-    const uint64_t max_burst = static_cast<uint64_t>(arch_.max_burst_beats);
-
-    for (const auto& task : tasks_) {
-        // Wait for all upstream DAG dependencies
+    for (size_t i = 0; i < tasks_.size(); ++i) {
+        const auto& task = tasks_[i];
         for (const auto& dep_id : task.deps) {
             while (!dag_state_->task_done[dep_id]) {
                 wait(*dag_state_->task_events[dep_id]);
             }
         }
 
-        // AXI4 4KB boundary & max_burst_beats hardware splitting
-        auto bursts = split_axi4_bursts(task.base_addr, task.total_bytes, beat_bytes, max_burst);
-        bool is_write = (task.op == "WRITE");
+        issue_task_bursts_at(i, is_lt, qk);
 
-        for (const auto& b : bursts) {
-            if (is_lt) {
-                tlm::tlm_generic_payload* gp = pool_->allocate();
-                gp->set_command(is_write ? tlm::TLM_WRITE_COMMAND : tlm::TLM_READ_COMMAND);
-                gp->set_address(b.addr);
-                gp->set_data_length(static_cast<unsigned int>(b.size_bytes));
-                auto* ext = gp->get_extension<Axi4Extension>();
-                ext->tx_id = dag_state_->next_tx_id++;
-                ext->master_idx = master_idx_;
-                ext->task_id = task.id;
-                ext->master_id = spec_.id;
-                ext->tag = task.tag;
-                ext->burst_beats = b.n_beats;
-                ext->size_bytes = b.size_bytes;
-                ext->qos = (task.qos >= 0) ? task.qos : spec_.qos;
-                ext->priority = spec_.priority;
-                ext->weight = spec_.weight;
-                ext->is_write = is_write;
-                ext->contention_ps = 0;
-
-                sc_core::sc_time delay = qk.get_local_time();
-                uint64_t issue_ps = static_cast<uint64_t>(
-                    (sc_core::sc_time_stamp() + delay).to_seconds() * 1e12 + 0.5);
-                ext->issue_ps = issue_ps;
-                sc_core::sc_time before = delay;
-                socket->b_transport(*gp, delay);
-                sc_core::sc_time tx_dur = delay - before;
-                uint64_t lat_ps = static_cast<uint64_t>(tx_dur.to_seconds() * 1e12 + 0.5);
-                qk.set(delay);
-                if (qk.need_sync()) {
-                    qk.sync();
-                }
-
-                latencies_ps_.push_back(lat_ps);
-                total_bytes_ += b.size_bytes;
-                if (task.tag == "cim_weight_reload") {
-                    cim_weight_reload_bytes_ += b.size_bytes;
-                }
-                if (lat_ps > 0) {
-                    transfer_intervals_.emplace_back(issue_ps, issue_ps + lat_ps);
-                }
-                gp->release();
-            } else {
-                // TLM-2.0 4-Phase AT with Outstanding ID pool stall tracking
-                if (inflight_count_ >= spec_.max_outstanding) {
-                    uint64_t stall_start =
-                        static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
-                    while (inflight_count_ >= spec_.max_outstanding) {
-                        wait(resp_done_event_);
-                    }
-                    uint64_t stall_end =
-                        static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
-                    if (stall_end > stall_start) {
-                        stall_intervals_.emplace_back(stall_start, stall_end);
-                    }
-                }
-
-                tlm::tlm_generic_payload* gp = pool_->allocate();
-                gp->set_command(is_write ? tlm::TLM_WRITE_COMMAND : tlm::TLM_READ_COMMAND);
-                gp->set_address(b.addr);
-                gp->set_data_length(static_cast<unsigned int>(b.size_bytes));
-                auto* ext = gp->get_extension<Axi4Extension>();
-                ext->tx_id = dag_state_->next_tx_id++;
-                ext->master_idx = master_idx_;
-                ext->task_id = task.id;
-                ext->master_id = spec_.id;
-                ext->tag = task.tag;
-                ext->burst_beats = b.n_beats;
-                ext->size_bytes = b.size_bytes;
-                ext->qos = (task.qos >= 0) ? task.qos : spec_.qos;
-                ext->priority = spec_.priority;
-                ext->weight = spec_.weight;
-                ext->is_write = is_write;
-                ext->issue_ps =
-                    static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
-                ext->grant_ps = ext->issue_ps;
-                ext->contention_ps = 0;
-                ext->target_ps = 0;
-                ext->bridge_ps = 0;
-                ext->transfer_ps = 0;
-
-                inflight_count_++;
-                tlm::tlm_phase phase = tlm::BEGIN_REQ;
-                sc_core::sc_time delay = sc_core::SC_ZERO_TIME;
-                tlm::tlm_sync_enum status = socket->nb_transport_fw(*gp, phase, delay);
-                if (status == tlm::TLM_ACCEPTED) {
-                    // Ingress FIFO backpressure: wait for END_REQ
-                    waiting_end_req_ = true;
-                    while (waiting_end_req_) {
-                        wait(end_req_event_);
-                    }
-                }
-            }
-        }
-
-        // Wait for all bursts of this task to complete before compute & signaling dependents
         if (!is_lt) {
-            while (inflight_count_ > 0) {
+            while (task_inflight_[i] > 0) {
                 wait(resp_done_event_);
             }
         } else {
@@ -310,7 +362,31 @@ void HeteroInitiatorSC::run_thread() {
         if (comp_ps > 0) {
             uint64_t c_start =
                 static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
-            wait(sc_core::sc_time(static_cast<double>(comp_ps), sc_core::SC_PS));
+            uint64_t target_end = c_start + comp_ps;
+
+            // M7: Optional prefetch lookahead during compute window
+            if (!is_lt && spec_.prefetch_depth > 0) {
+                size_t limit = std::min(tasks_.size(), i + 1 + static_cast<size_t>(spec_.prefetch_depth));
+                for (size_t j = i + 1; j < limit; ++j) {
+                    if (task_bursts_issued_[j] || tasks_[j].op != "READ") continue;
+                    bool deps_ready = true;
+                    for (const auto& d : tasks_[j].deps) {
+                        if (!dag_state_->task_done[d]) {
+                            deps_ready = false;
+                            break;
+                        }
+                    }
+                    if (deps_ready && inflight_count_ < spec_.max_outstanding) {
+                        issue_task_bursts_at(j, false, qk);
+                    }
+                }
+            }
+
+            uint64_t cur_ps =
+                static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
+            if (target_end > cur_ps) {
+                wait(sc_core::sc_time(static_cast<double>(target_end - cur_ps), sc_core::SC_PS));
+            }
             uint64_t c_end =
                 static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
             if (c_end > c_start) {
