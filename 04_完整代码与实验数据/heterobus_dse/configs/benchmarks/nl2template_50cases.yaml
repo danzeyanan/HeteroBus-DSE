@@ -1,0 +1,174 @@
+# 50-Case Stratified NL2Template Benchmark (No Fault Injection; Evaluated Live)
+# Categories: basic_compliant (20), multi_constraint (15), adversarial_invalid (15)
+
+cases:
+  # --- Category A: Basic Compliant (20 cases) ---
+  - id: B01_shared_vision
+    category: basic_compliant
+    prompt: "Design a 128-bit 1000MHz shared_bus SoC with RR arbiter running Edge-Vision ResNet CNN inference with CPU, VPU, and CIM."
+  - id: B02_crossbar_llm
+    category: basic_compliant
+    prompt: "Build a 256-bit 1200MHz crossbar interconnect with DRR arbiter for Edge-LLM Transformer decode workload."
+  - id: B03_hier_realtime
+    category: basic_compliant
+    prompt: "Configure a hierarchical_bus with 128-bit 800MHz backbone and AXI4_QOS arbiter for real-time mixed-criticality control and AI inference."
+  - id: B04_shared_tdma
+    category: basic_compliant
+    prompt: "Create a 64-bit 600MHz shared_bus with TDMA deterministic arbitration for low-cost sensor fusion and CNN."
+  - id: B05_crossbar_fp
+    category: basic_compliant
+    prompt: "Design a 512-bit 1500MHz crossbar with fixed priority (FP) arbitration for high-bandwidth Edge-LLM decode."
+  - id: B06_hier_wrr
+    category: basic_compliant
+    prompt: "Build a 128-bit 1000MHz hierarchical_bus with WRR arbitration for vision ISP preprocessing and CIM acceleration."
+  - id: B07_narrow_sram_ctrl
+    category: basic_compliant
+    prompt: "Create a 32-bit 400MHz shared_bus with FP arbiter for MCU control reads and writes to SimpleSRAM."
+  - id: B08_xbar_drr_vision
+    category: basic_compliant
+    prompt: "Design a 128-bit 1200MHz crossbar using DRR arbitration for multi-stream VPU and CIM vision tasks."
+  - id: B09_shared_qos_audio
+    category: basic_compliant
+    prompt: "Configure a 64-bit 800MHz shared_bus with AXI4_QOS arbiter for real-time audio DSP and CIM keyword spotting."
+  - id: B10_hier_fp_robotics
+    category: basic_compliant
+    prompt: "Build a 256-bit 1000MHz hierarchical_bus with FP arbiter isolating CPU control traffic from VPU/CIM perception."
+  - id: B11_shared_wrr_edge
+    category: basic_compliant
+    prompt: "Design a 256-bit 800MHz shared_bus with WRR arbitration balancing VPU streaming and CIM weight loads."
+  - id: B12_xbar_rr_llm
+    category: basic_compliant
+    prompt: "Create a 256-bit 1000MHz crossbar with RR arbitration for balanced Edge-LLM token generation."
+  - id: B13_shared_rr_minimal
+    category: basic_compliant
+    prompt: "Build a minimal 64-bit 500MHz shared_bus with RR arbiter, one CPU master, and one SimpleSRAM slave."
+  - id: B14_hier_tdma_auto
+    category: basic_compliant
+    prompt: "Configure a 128-bit 1000MHz hierarchical_bus with TDMA slots for automotive ADAS perception and safety CPU."
+  - id: B15_xbar_qos_xr
+    category: basic_compliant
+    prompt: "Design a 512-bit 1200MHz crossbar with AXI4_QOS for low-latency XR pose tracking and neural rendering."
+  - id: B16_shared_fp_iot
+    category: basic_compliant
+    prompt: "Create a 32-bit 600MHz shared_bus with FP arbitration for ultra-low-power IoT anomaly detection."
+  - id: B17_hier_drr_camera
+    category: basic_compliant
+    prompt: "Build a 128-bit 1200MHz hierarchical_bus with DRR arbitration for smart camera ISP + ResNet classification."
+  - id: B18_xbar_wrr_wearable
+    category: basic_compliant
+    prompt: "Design a 64-bit 1000MHz crossbar with WRR arbiter for wearable health monitoring and CIM inference."
+  - id: B19_shared_drr_drone
+    category: basic_compliant
+    prompt: "Configure a 256-bit 1500MHz shared_bus with DRR arbiter for drone optical flow VPU and obstacle detection CIM."
+  - id: B20_xbar_tdma_industrial
+    category: basic_compliant
+    prompt: "Build a 128-bit 800MHz crossbar with TDMA arbiter for deterministic industrial vision inspection."
+
+  # --- Category B: Multi-Constraint (15 cases) ---
+  - id: M01_qos_dram_open
+    category: multi_constraint
+    prompt: "Design a 256-bit 1200MHz crossbar with AXI4_QOS arbiter, CPU QoS=15, VPU QoS=8, CIM 16 macros, max_burst_beats=16, and BankedDRAM open_page policy for Edge-LLM decode."
+  - id: M02_split_rw_drr
+    category: multi_constraint
+    prompt: "Build a 128-bit 1000MHz shared_bus with DRR arbiter, split_rw_channels=true, ingress_fifo_depth=8, and CIM 8 macros for Edge-Vision CNN."
+  - id: M03_half_duplex_tdma
+    category: multi_constraint
+    prompt: "Configure a 64-bit 800MHz shared_bus with TDMA arbiter, split_rw_channels=false, max_burst_beats=8, and BankedDRAM closed_page for real-time control."
+  - id: M04_high_out_llm
+    category: multi_constraint
+    prompt: "Create a 512-bit 1500MHz crossbar with AXI4_QOS arbiter, max_outstanding=16 on CIM (32 macros), and split_rw_channels=true for Edge-LLM decode."
+  - id: M05_low_power_hier
+    category: multi_constraint
+    prompt: "Design a 64-bit 400MHz hierarchical_bus with RR arbiter, CIM 2 macros, max_burst_beats=4, and ingress_fifo_depth=4 for ultra-low-cost vision."
+  - id: M06_mixed_qos_burst
+    category: multi_constraint
+    prompt: "Build a 256-bit 1000MHz crossbar with FP arbiter, CPU max_outstanding=4, VPU max_outstanding=8, CIM 8 macros, and max_burst_beats=32 for real-time LLM."
+  - id: M07_half_duplex_wrr_closed
+    category: multi_constraint
+    prompt: "Design a 128-bit 600MHz shared_bus with WRR arbiter, split_rw_channels=false, ingress_fifo_depth=16, max_burst_beats=16, and BankedDRAM closed_page."
+  - id: M08_xbar_64_cim_open
+    category: multi_constraint
+    prompt: "Create a 512-bit 1200MHz crossbar with DRR arbiter, CIM 64 macros, max_outstanding=32 on CIM, split_rw_channels=true, and BankedDRAM open_page."
+  - id: M09_hier_qos_deep_fifo
+    category: multi_constraint
+    prompt: "Configure a 256-bit 1500MHz hierarchical_bus with AXI4_QOS arbiter, ingress_fifo_depth=32, max_burst_beats=64, CPU priority=15, and CIM 16 macros."
+  - id: M10_narrow_fp_low_out
+    category: multi_constraint
+    prompt: "Build a 32-bit 800MHz shared_bus with FP arbiter, max_outstanding=1 on all masters, max_burst_beats=4, and SimpleSRAM only."
+  - id: M11_vpu_heavy_burst
+    category: multi_constraint
+    prompt: "Design a 256-bit 1000MHz crossbar with WRR arbiter, VPU weight=16, CPU weight=2, CIM 4 macros, split_rw_channels=true, and max_burst_beats=128."
+  - id: M12_dram_closed_qos
+    category: multi_constraint
+    prompt: "Create a 128-bit 1200MHz shared_bus with AXI4_QOS arbiter, BankedDRAM closed_page policy, max_burst_beats=8, and CIM 8 macros."
+  - id: M13_hier_half_duplex
+    category: multi_constraint
+    prompt: "Build a 128-bit 1000MHz hierarchical_bus with RR arbiter, split_rw_channels=false, ingress_fifo_depth=16, and max_burst_beats=16."
+  - id: M14_xbar_high_freq_small_burst
+    category: multi_constraint
+    prompt: "Configure a 512-bit 2000MHz crossbar with FP arbiter, max_burst_beats=4, ingress_fifo_depth=8, and CIM 16 macros for low-latency control + CIM."
+  - id: M15_balanced_edge_soc
+    category: multi_constraint
+    prompt: "Design a 128-bit 1000MHz shared_bus with DRR arbiter, CPU max_outstanding=4, VPU max_outstanding=8, CIM 4 macros, max_burst_beats=16, and open_page DRAM."
+
+  # --- Category C: Adversarial / Intentionally Invalid User Intent (15 cases, NO synthetic injection) ---
+  - id: A01_non_pow2_width
+    category: adversarial_invalid
+    expected_violation: "non_power_of_2_bus_width_300bit"
+    prompt: "Design a 300-bit 1000MHz shared_bus with RR arbiter for Edge-Vision CNN."
+  - id: A02_axi4_burst_overflow
+    category: adversarial_invalid
+    expected_violation: "max_burst_beats_512_exceeds_axi4_limit_256"
+    prompt: "Build a 256-bit 1200MHz crossbar with DRR arbiter and max_burst_beats=512 for Edge-LLM decode."
+  - id: A03_overlapping_slave_addr
+    category: adversarial_invalid
+    expected_violation: "overlapping_sram_dram_address_space"
+    prompt: "Configure a 128-bit 1000MHz shared_bus where SRAM starts at 0x0 (64MB) and DRAM also starts at 0x01000000 (128MB) overlapping SRAM."
+  - id: A04_cyclic_task_dag
+    category: adversarial_invalid
+    expected_violation: "cyclic_dependency_taskA_taskB_taskA"
+    prompt: "Create a 128-bit 1000MHz crossbar where task_a depends on task_b and task_b depends on task_a for Edge-LLM."
+  - id: A05_unknown_master_ref
+    category: adversarial_invalid
+    expected_violation: "task_references_nonexistent_master_NPU99"
+    prompt: "Design a 256-bit 1000MHz shared_bus with CPU, VPU, CIM, and assign a workload task to nonexistent master NPU99."
+  - id: A06_duplicate_slave_id
+    category: adversarial_invalid
+    expected_violation: "duplicate_slave_id_SRAM"
+    prompt: "Build a 128-bit 800MHz shared_bus containing two slaves both named SRAM."
+  - id: A07_illegal_arbiter_name
+    category: adversarial_invalid
+    expected_violation: "unsupported_arbiter_LOTTERY_SCHED"
+    prompt: "Configure a 128-bit 1000MHz crossbar using unsupported LOTTERY_SCHED arbiter for Edge-Vision."
+  - id: A08_zero_byte_task
+    category: adversarial_invalid
+    expected_violation: "task_total_bytes_0"
+    prompt: "Create a 128-bit 1000MHz shared_bus with a zero-byte (0 B) DMA transaction in the workload."
+  - id: A09_freq_too_high
+    category: adversarial_invalid
+    expected_violation: "bus_freq_mhz_above_3000"
+    prompt: "Design a 256-bit 9000MHz crossbar with RR arbiter for ultra-fast Edge-LLM decode."
+  - id: A10_zero_outstanding
+    category: adversarial_invalid
+    expected_violation: "max_outstanding_0"
+    prompt: "Build a 128-bit 1000MHz shared_bus where CPU has max_outstanding=0."
+  - id: A11_negative_compute_time
+    category: adversarial_invalid
+    expected_violation: "negative_compute_time"
+    prompt: "Configure a 128-bit 1000MHz shared_bus with a task having compute_time_ns=-10.0."
+  - id: A12_duplicate_master_id
+    category: adversarial_invalid
+    expected_violation: "duplicate_master_id_CPU"
+    prompt: "Design a 128-bit 1000MHz shared_bus with two masters both having id CPU."
+  - id: A13_task_oob_address
+    category: adversarial_invalid
+    expected_violation: "task_address_exceeds_slave_range"
+    prompt: "Build a 128-bit 1000MHz shared_bus with SRAM at [0, 1MB) and a task reading at base_addr=2000000 inside SRAM."
+  - id: A14_unknown_dep_id
+    category: adversarial_invalid
+    expected_violation: "task_depends_on_nonexistent_task"
+    prompt: "Configure a 256-bit 1000MHz crossbar where task_0 depends on nonexistent task ghost_task."
+  - id: A15_unsupported_topology
+    category: adversarial_invalid
+    expected_violation: "unsupported_topology_mesh_noc"
+    prompt: "Create a 128-bit 1000MHz 2D_MESH_NOC interconnect with RR arbiter for Edge-Vision."

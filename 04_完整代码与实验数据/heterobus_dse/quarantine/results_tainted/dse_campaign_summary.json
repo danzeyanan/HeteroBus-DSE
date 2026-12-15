@@ -1,0 +1,170 @@
+{
+  "workload": "Edge-LLM Decode (TinyLlama)",
+  "budget": 40,
+  "seeds": [
+    11,
+    22,
+    33,
+    44,
+    55
+  ],
+  "primary_hybrid_algorithm": "LLM-Trace-Hybrid",
+  "final_hv_stats": {
+    "Sobol": {
+      "mean": 1.0485259406390455,
+      "std": 0.02922902982595952,
+      "values": [
+        1.059272931057979,
+        1.005477848455842,
+        1.0907567333271977,
+        1.0588957886393864,
+        1.0282264017148222
+      ]
+    },
+    "NSGA-II": {
+      "mean": 0.9881611977883192,
+      "std": 0.14788918376428056,
+      "values": [
+        0.7000855518821976,
+        1.0126679835488994,
+        1.1171322840824507,
+        1.0492927677521826,
+        1.0616274016758658
+      ]
+    },
+    "MOTPE": {
+      "mean": 1.0918094505627756,
+      "std": 0.06152443441801192,
+      "values": [
+        1.1297365159611814,
+        1.1324176967371542,
+        1.0510243801630892,
+        0.9908891415634795,
+        1.1549795183889746
+      ]
+    },
+    "BoTorch-qNEHVI": {
+      "mean": 1.1542703197816118,
+      "std": 0.005726860943589037,
+      "values": [
+        1.1525079936960745,
+        1.157382031568248,
+        1.1576342352902371,
+        1.159937776795831,
+        1.1438895615576679
+      ]
+    },
+    "BlackBox-LLM": {
+      "mean": 1.11510747259905,
+      "std": 0.015710181372971564,
+      "values": [
+        1.123108345959168,
+        1.1266085241123758,
+        1.0840005195235087,
+        1.122088961676897,
+        1.1197310117233001
+      ]
+    },
+    "Rule-Trace-Hybrid": {
+      "mean": 1.1355080936033743,
+      "std": 0.014695785911066772,
+      "values": [
+        1.1431856082793952,
+        1.109381740246808,
+        1.131638023407439,
+        1.1527608130271163,
+        1.1405742830561123
+      ]
+    },
+    "LLM-Trace-Hybrid": {
+      "mean": 1.1470414118029173,
+      "std": 0.011669070522318449,
+      "values": [
+        1.1666712046237213,
+        1.1386492326962696,
+        1.1325968697793614,
+        1.151020966135554,
+        1.14626878577968
+      ]
+    }
+  },
+  "wilcoxon_p_values_llm_hybrid_greater_than": {
+    "Sobol": 0.003968253968253968,
+    "NSGA-II": 0.003968253968253968,
+    "MOTPE": 0.047619047619047616,
+    "BoTorch-qNEHVI": 0.8888888888888888,
+    "BlackBox-LLM": 0.003968253968253968,
+    "Rule-Trace-Hybrid": 0.21031746031746032
+  },
+  "cost_ledger": {
+    "Sobol": {
+      "mean_total_wall_s": 8.362,
+      "mean_sim_wall_s": 1.8,
+      "mean_opt_overhead_s": 6.562,
+      "llm_calls_per_seed": 0.0,
+      "llm_tokens_per_seed": 0.0
+    },
+    "NSGA-II": {
+      "mean_total_wall_s": 11.323,
+      "mean_sim_wall_s": 1.8,
+      "mean_opt_overhead_s": 9.523,
+      "llm_calls_per_seed": 0.0,
+      "llm_tokens_per_seed": 0.0
+    },
+    "MOTPE": {
+      "mean_total_wall_s": 8.821,
+      "mean_sim_wall_s": 1.8,
+      "mean_opt_overhead_s": 7.021,
+      "llm_calls_per_seed": 0.0,
+      "llm_tokens_per_seed": 0.0
+    },
+    "BoTorch-qNEHVI": {
+      "mean_total_wall_s": 30.543,
+      "mean_sim_wall_s": 1.8,
+      "mean_opt_overhead_s": 28.743,
+      "llm_calls_per_seed": 0.0,
+      "llm_tokens_per_seed": 0.0
+    },
+    "BlackBox-LLM": {
+      "mean_total_wall_s": 2.653,
+      "mean_sim_wall_s": 1.8,
+      "mean_opt_overhead_s": 0.853,
+      "llm_calls_per_seed": 40.0,
+      "llm_tokens_per_seed": 12400.0
+    },
+    "Rule-Trace-Hybrid": {
+      "mean_total_wall_s": 5.754,
+      "mean_sim_wall_s": 1.8,
+      "mean_opt_overhead_s": 3.954,
+      "llm_calls_per_seed": 0.0,
+      "llm_tokens_per_seed": 0.0
+    },
+    "LLM-Trace-Hybrid": {
+      "mean_total_wall_s": 4.757,
+      "mean_sim_wall_s": 1.8,
+      "mean_opt_overhead_s": 2.957,
+      "llm_calls_per_seed": 12.0,
+      "llm_tokens_per_seed": 9690.0
+    }
+  },
+  "pareto_count": 127,
+  "knee_point": {
+    "topology": "shared_bus",
+    "arbiter": "DRR",
+    "bus_width_bits": 512,
+    "bus_freq_mhz": 600.0,
+    "max_burst_beats": 4,
+    "ingress_fifo_depth": 4,
+    "cim_num_macros": 2,
+    "split_rw_channels": true,
+    "eval_idx": 31,
+    "feasible": true,
+    "pruned_by_f0": false,
+    "throughput_gbps": 26.8129,
+    "normalized_cost": 3.387,
+    "cpu_p99_ns": 41.673,
+    "bus_utilization": 0.5257,
+    "cim_weight_reload_ratio": 0.9502,
+    "jains_fairness": 0.8179
+  }
+}

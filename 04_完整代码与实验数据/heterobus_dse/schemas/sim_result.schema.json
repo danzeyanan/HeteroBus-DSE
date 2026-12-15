@@ -58,6 +58,36 @@
           "title": "Outstanding Stall Ps",
           "type": "integer"
         },
+        "arb_wait_time_ps": {
+          "default": 0,
+          "title": "Arb Wait Time Ps",
+          "type": "integer"
+        },
+        "bus_xfer_time_ps": {
+          "default": 0,
+          "title": "Bus Xfer Time Ps",
+          "type": "integer"
+        },
+        "memory_time_ps": {
+          "default": 0,
+          "title": "Memory Time Ps",
+          "type": "integer"
+        },
+        "resp_wait_time_ps": {
+          "default": 0,
+          "title": "Resp Wait Time Ps",
+          "type": "integer"
+        },
+        "active_window_ps": {
+          "default": 0,
+          "title": "Active Window Ps",
+          "type": "integer"
+        },
+        "idle_time_ps": {
+          "default": 0,
+          "title": "Idle Time Ps",
+          "type": "integer"
+        },
         "rho_compute": {
           "title": "Rho Compute",
           "type": "number"
@@ -72,6 +102,26 @@
         },
         "rho_outstanding_stall": {
           "title": "Rho Outstanding Stall",
+          "type": "number"
+        },
+        "rho_arb_wait": {
+          "default": 0.0,
+          "title": "Rho Arb Wait",
+          "type": "number"
+        },
+        "rho_bus_xfer": {
+          "default": 0.0,
+          "title": "Rho Bus Xfer",
+          "type": "number"
+        },
+        "rho_memory": {
+          "default": 0.0,
+          "title": "Rho Memory",
+          "type": "number"
+        },
+        "rho_resp_wait": {
+          "default": 0.0,
+          "title": "Rho Resp Wait",
           "type": "number"
         }
       },
@@ -151,6 +201,16 @@
         "bridge_ps": {
           "title": "Bridge Ps",
           "type": "integer"
+        },
+        "mem_queue_ps": {
+          "default": 0,
+          "title": "Mem Queue Ps",
+          "type": "integer"
+        },
+        "resp_wait_ps": {
+          "default": 0,
+          "title": "Resp Wait Ps",
+          "type": "integer"
         }
       },
       "required": [
@@ -173,6 +233,11 @@
     }
   },
   "properties": {
+    "schema_version": {
+      "default": 2,
+      "title": "Schema Version",
+      "type": "integer"
+    },
     "status": {
       "default": "ok",
       "title": "Status",
@@ -236,6 +301,11 @@
     "dram_row_conflicts": {
       "default": 0,
       "title": "Dram Row Conflicts",
+      "type": "integer"
+    },
+    "address_errors": {
+      "default": 0,
+      "title": "Address Errors",
       "type": "integer"
     },
     "cim_weight_reload_bytes": {

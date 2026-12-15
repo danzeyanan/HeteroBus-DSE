@@ -54,49 +54,49 @@ def build_audit_dashboard_html(
         (
             "fig1_speed_accuracy_lt_at_simpy",
             "仿真引擎速度与精度权衡",
-            "QuickThreads Release 编译下 SystemC AT 实现 6.98x 真实加速，同时揭示阻塞式 LT/SimPy 对流水线吞吐与争抢尾延迟的系统性低估。",
+            "对比 QuickThreads Release 编译下 SystemC AT、无竞争 LT 与语义对齐 SimPy 的核内时间/端到端耗时及吞吐差异。",
             "sim",
         ),
         (
             "fig2_topology_comparison",
             "三类互连拓扑跨场景性能对比",
-            "在混合关键性实时负载下，Crossbar 通过独立端口通路将 CPU P99 尾延迟由 ~305 ns 降至 ~20 ns（降低约 15 倍）。",
+            "展示 Shared Bus、真实两级 BridgeSC 分层总线与 Crossbar 在三类异构负载下的系统吞吐与 CPU P99 尾延迟。",
             "sim",
         ),
         (
             "fig3_arbiter_fairness_latency",
             "六种可插拔仲裁器公平性与尾延迟权衡",
-            "半双工互斥条件下，DRR 实现 0.997 近似理想字节公平性，而真非工作守恒 TDMA 将 CPU P99 隔离压低至 ~55 ns。",
+            "半双工互斥条件下对比 FP、RR、WRR、DRR、TDMA 与 AXI4_QOS 的 Jain 带宽公平性与 CPU P99 尾延迟。",
             "sim",
         ),
         (
             "fig4_cim_weight_tiling_cliff",
             "容量受限 CIM 权重驻留分块悬崖",
-            "当片上 CIM 阵列容量跨越 512 KB 至 1024 KB 阈值时，权重重载占比单步从 86.8% 骤降至 60.2%（较 64 KB 基线 95.5% 累计降 35.3 个百分点），显著释放片外 DRAM 总线压力。",
+            "扫描片上 CIM 阵列容量（64 KB 至 2048 KB）对片外 DRAM 权重重载占比与系统吞吐的非线性影响。",
             "sim",
         ),
         (
             "fig5_crossover_phase_diagram",
-            "带宽受限与计算受限二维相变图",
-            "在总线位宽与计算尺度二维网格上提取对角阶梯相变边界，识别多主争抢下的动态分界左移规律。",
+            "带宽受限 / 计算受限 / 存储受限二维相变图",
+            "在总线位宽与计算尺度二维网格上提取对角阶梯相变边界，识别带宽受限、计算受限、存储受限与并发受限相区。",
             "sim",
         ),
         (
             "fig6_four_quadrant_attribution",
-            "四象限正交挂钟时间归因",
-            "基于扫描线区间并集严格保证挂钟时间守恒，定量捕获 max_outstanding=1 引发的 40.5% 并发停顿瓶颈。",
+            "六态正交挂钟时间归因",
+            "基于扫描线区间并集严格保证挂钟时间守恒（六态之和 = 活动窗口），量化计算、总线传输、存储排队/访问、仲裁等待与并发停顿。",
             "sim",
         ),
         (
             "fig7_pareto_frontier_topsis",
             "三维多目标帕累托前沿与 TOPSIS 膝点",
-            "在吞吐量、归一化硬件成本代理与 CPU P99 尾延迟三维空间提取非支配前沿及均衡推荐膝点。",
+            "在吞吐量、归一化硬件成本代理（未标定无量纲假设）与 CPU P99 尾延迟三维空间提取非支配前沿及均衡推荐膝点。",
             "dse",
         ),
         (
             "fig8_hv_convergence_ablation",
-            "双负载多随机种子 7 算法 DSE 消融收敛曲线",
-            "对比 LLM-Trace-Hybrid 与 BoTorch-qNEHVI、MOTPE、NSGA-II、BlackBox-LLM、Rule-Trace-Hybrid 及 Sobol 的 3D 超体积收敛轨迹。",
+            "双负载多种子 7 算法 DSE 消融收敛曲线",
+            "基于并集冻结归一化空间与 Holm 校正检验，对比真实 LLM-Trace-Hybrid、BlackBox-LLM、Rule-Trace-Hybrid、BoTorch-qNEHVI、MOTPE、NSGA-II 与 Sobol。",
             "dse",
         ),
     ]
@@ -105,17 +105,17 @@ def build_audit_dashboard_html(
         (
             "pair1_topology_shared_vs_crossbar",
             "同窗对比 1：Shared Bus 串行争抢 vs Crossbar 垂直并行重叠",
-            "相同工作负载与 0–600 ns 时间窗下，Crossbar 使 CPU->SRAM 与 VPU/CIM->DRAM 实现真正并行，CPU P99 由 304.2 ns 降至 20.8 ns。",
+            "相同工作负载与 0–600 ns 时间窗下由 Perfetto Trace 直接渲染的实测事务并行与争抢波形。",
         ),
         (
             "pair2_outstanding_m1_vs_m8",
             "同窗对比 2：Outstanding 深度 M=1 停顿 vs M=8 流水打满",
-            "受限于 Little's Law，M=1 时流水线存在明显等待空隙（10.66 GB/s），提升至 M=8 后充分掩盖内存访问延迟（14.26 GB/s）。",
+            "相同工作负载与 0–800 ns 时间窗下实测 Outstanding 并发深度对流水线掩盖内存延迟的影响。",
         ),
         (
             "pair3_vcd_signal_transitions",
             "信号级 VCD 协同观测：bus.active_master 与 pending_reqs",
-            "验证事务级仿真同步输出信号级跳变波形，可用于核查仲裁切换、队列排空与反压时序。",
+            "由 SystemC 仿真同步导出的 VCD 信号跳变波形，可用于核查仲裁切换、队列排空与反压时序。",
         ),
     ]
 
@@ -148,7 +148,6 @@ def build_audit_dashboard_html(
                 }
             )
 
-    # Extract authoritative summary metrics from latest dual-workload & NL benchmark when available
     llm_block = dual_dse.get("edge_llm_decode") or single_dse
     vis_block = dual_dse.get("edge_vision_resnet18") or {}
 
@@ -163,54 +162,55 @@ def build_audit_dashboard_html(
         else None
     )
     llm_p_bb = (
-        llm_block.get("wilcoxon_p_values_llm_hybrid_greater_than", {}).get("BlackBox-LLM")
+        llm_block.get("holm_adjusted_p_values", {}).get("BlackBox-LLM")
         if llm_block
         else None
     )
     speed_txt = str(
         audit_data.get(
-            "SystemC AT (QuickThreads) vs SimPy Speedup (ResNet-18)",
-            "6.98x (AT=45.28 ms, SimPy=315.88 ms)",
+            "SystemC AT (QuickThreads) vs Aligned SimPy Speedup (ResNet-18)",
+            audit_data.get("SystemC AT (QuickThreads) vs SimPy Speedup (ResNet-18)", "N/A"),
         )
     )
     parity_txt = str(
         audit_data.get(
             "Tri-Party 0-ps Parity (SystemC AT vs Analytical vs SimPy)",
-            "PASS (0 ps error; total=74000 ps)",
+            "N/A",
         )
     )
     nl_pass1 = nl_bench.get("pass_at_1_rate")
     nl_pass3 = nl_bench.get("pass_at_3_rate")
-    nl_total = nl_bench.get("total_cases", 20)
+    nl_total = nl_bench.get("total_cases", 50)
+    nl_models = ", ".join(nl_bench.get("api_models_seen", [])) or "N/A"
 
     kpis = [
         (
             "三方零误差一致性",
-            "0 ps 偏差",
+            "0 ps 偏差" if "PASS" in parity_txt else "CHECK",
             parity_txt,
         ),
         (
             "QuickThreads 仿真加速比",
-            speed_txt.split(" ")[0] if " " in speed_txt else speed_txt,
+            speed_txt.split("/")[0].strip() if "/" in speed_txt else speed_txt.split(" ")[0],
             speed_txt,
         ),
         (
             "LLM-Trace-Hybrid 超体积",
             f"{llm_hyb_hv:.4f}" if isinstance(llm_hyb_hv, (int, float)) else "—",
             (
-                f"Edge-LLM 对比 BlackBox-LLM ({llm_bb_hv:.4f}, p={llm_p_bb:.4f})"
+                f"Edge-LLM 对比 BlackBox-LLM ({llm_bb_hv:.4f}, p_holm={llm_p_bb:.4f})"
                 if isinstance(llm_bb_hv, (int, float)) and isinstance(llm_p_bb, (int, float))
-                else "5-Seed 多目标超体积均值"
+                else "多目标超体积均值 (并集冻结归一化)"
             ),
         ),
         (
             "模板自修复基准通过率",
             (
-                f"{nl_pass1 * 100:.0f}% → {nl_pass3 * 100:.0f}%"
+                f"{nl_pass1 * 100:.1f}% → {nl_pass3 * 100:.1f}%"
                 if isinstance(nl_pass1, (int, float)) and isinstance(nl_pass3, (int, float))
-                else "PASS"
+                else "N/A"
             ),
-            f"{nl_total} 例对抗测试集 Pass@1 至 Pass@3 闭环修复率",
+            f"{nl_total} 例实测集 ({nl_models}) Pass@1 至 Pass@3",
         ),
     ]
 
@@ -268,21 +268,21 @@ def build_audit_dashboard_html(
         for s in shots_payload
     )
 
-    # Audit summary table (preferring latest verified dual-workload summary for DSE/NL lines)
     audit_rows_data: list[tuple[str, str, str]] = [
         ("协议与解析对拍", "三方 0-ps 一致性 (Analytical / SystemC AT / SimPy)", parity_txt),
-        ("C++ 内核性能", "QuickThreads Release vs Python SimPy (ResNet-18)", speed_txt),
+        ("C++ 内核性能", "QuickThreads Release vs Aligned SimPy (ResNet-18)", speed_txt),
         ("波形观测产物", "Perfetto Chrome Trace 与 VCD 信号文件", "edge_llm_crossbar_at.trace.json / .vcd"),
+        ("实验运行清单", "RunManifest SHA-256 溯源", "results/runs/edge_llm_decode_manifests.json & edge_vision_resnet18_manifests.json"),
     ]
     if nl_bench:
         tel = nl_bench.get("telemetry", {})
         audit_rows_data.append(
             (
                 "自然语言编译基准",
-                f"NL2Template {nl_bench.get('total_cases', 20)} 例对抗评测",
-                f"Pass@1={nl_bench.get('pass_at_1_count', 0)}/{nl_bench.get('total_cases', 20)}, "
-                f"Pass@3={nl_bench.get('pass_at_3_count', 0)}/{nl_bench.get('total_cases', 20)}, "
-                f"Tokens={tel.get('total_tokens', 0):,}",
+                f"NL2Template {nl_bench.get('total_cases', 50)} 例实测 ({nl_models})",
+                f"Pass@1={nl_bench.get('pass_at_1_count', 0)}/{nl_bench.get('total_cases', 50)}, "
+                f"Pass@3={nl_bench.get('pass_at_3_count', 0)}/{nl_bench.get('total_cases', 50)}, "
+                f"Failed={nl_bench.get('failed_count', 0)}, Tokens={tel.get('total_tokens', 0):,}",
             )
         )
     if llm_block and llm_block.get("knee_point"):
@@ -318,11 +318,10 @@ def build_audit_dashboard_html(
         for cat, item, val in audit_rows_data
     )
 
-    # NL2Template category & featured self-repair diff
     cat_map = {
         "basic_compliant": "基础合规场景",
         "multi_constraint": "多约束混合场景",
-        "adversarial_invalid": "对抗注入违例场景",
+        "adversarial_invalid": "对抗违例用户意图",
     }
     nl_cat_rows = ""
     for c_key, c_obj in (nl_bench.get("category_breakdown") or {}).items():
@@ -340,8 +339,7 @@ def build_audit_dashboard_html(
         </tr>"""
 
     feat = nl_bench.get("featured_self_repair_trace") or {}
-    feat_prompt = str(feat.get("prompt", ""))
-    feat_fault = str(feat.get("injected_fault", ""))
+    feat_prompt = str(feat.get("prompt", "Live per-case trace logged under results/llm_sessions/"))
     feat_before = json.dumps(feat.get("initial_invalid_slaves", []), indent=2, ensure_ascii=False)
     feat_after = json.dumps(feat.get("repaired_valid_slaves", []), indent=2, ensure_ascii=False)
 
@@ -901,7 +899,7 @@ def build_audit_dashboard_html(
     <section class="section-block" data-section="wave">
       <div class="section-head">
         <h2>成对时序波形实证与自然语言模板编译基准</h2>
-        <p>Perfetto 同窗对照、VCD 引脚信号波形与 20 例对抗性模板编译自修复统计</p>
+        <p>Perfetto 同窗对照、VCD 引脚信号波形与 {nl_total} 例实测自然语言模板编译自修复统计</p>
       </div>
       <div class="media-grid" style="margin-bottom: 20px;">
         {wave_cards_html}
@@ -919,16 +917,16 @@ def build_audit_dashboard_html(
         </div>
       </div>
       <div class="prompt-box">
-        <strong>典型错误自修复实录（{html.escape(str(feat.get('case_id', 'A03')))} / 注入故障：{html.escape(feat_fault)}）：</strong>
+        <strong>实测日志溯源：</strong>
         {html.escape(feat_prompt)}
       </div>
       <div class="split-2">
         <div class="code-pane">
-          <div class="code-head err">第 1 轮输出（被 Pydantic 地址重叠守卫拦截）</div>
+          <div class="code-head err">第 1 轮输出示例（若触发校验）</div>
           <pre class="json-pre">{html.escape(feat_before)}</pre>
         </div>
         <div class="code-pane">
-          <div class="code-head ok">第 2 轮自修复输出（正交地址段并过 SystemC 冒烟）</div>
+          <div class="code-head ok">自修复后合法输出示例</div>
           <pre class="json-pre">{html.escape(feat_after)}</pre>
         </div>
       </div>
@@ -986,7 +984,8 @@ def build_audit_dashboard_html(
       return;
     }}
     const stats = block.final_hv_stats;
-    const pvals = block.wilcoxon_p_values_llm_hybrid_greater_than || {{}};
+    const pvals = block.holm_adjusted_p_values || block.wilcoxon_p_values_llm_hybrid_greater_than || {{}};
+    const a12s = block.vargha_delaney_a12 || {{}};
     const ledger = block.cost_ledger || {{}};
     const order = [
       'BoTorch-qNEHVI',
@@ -1003,9 +1002,10 @@ def build_audit_dashboard_html(
       if (!st) return;
       const lg = ledger[algo] || {{}};
       const pv = pvals[algo];
+      const a12 = a12s[algo];
       const pTxt = algo === 'LLM-Trace-Hybrid'
         ? '基准 (Hybrid)'
-        : (pv !== undefined ? Number(pv).toFixed(4) : '—');
+        : (pv !== undefined ? `${{Number(pv).toFixed(4)}} (A12=${{a12 !== undefined ? Number(a12).toFixed(2) : '—'}})` : '—');
       const cls = algo === 'LLM-Trace-Hybrid' ? ' class="row-highlight"' : '';
       const calls = lg.llm_calls_per_seed ? `${{Math.round(lg.llm_calls_per_seed)}} 次 / ${{Math.round(lg.llm_tokens_per_seed || 0).toLocaleString()}}` : '0 / 0';
       rows.push(`<tr${{cls}}>

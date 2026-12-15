@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 TopologyKind = Literal["shared_bus", "crossbar", "hierarchical_bus"]
 TlmModeKind = Literal["TLM_AT", "TLM_LT"]
@@ -15,6 +15,8 @@ PagePolicyKind = Literal["open_page", "closed_page"]
 
 
 class CimMacroConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     array_rows: Annotated[int, Field(ge=32, le=4096)] = 256
     array_cols: Annotated[int, Field(ge=32, le=4096)] = 256
     weight_bits: Literal[1, 2, 4, 8] = 8
@@ -36,6 +38,8 @@ class CimMacroConfig(BaseModel):
 
 
 class MasterConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     id: str = Field(min_length=1)
     kind: MasterKind
     priority: Annotated[int, Field(ge=0, le=15)] = 1
@@ -43,6 +47,7 @@ class MasterConfig(BaseModel):
     qos: Annotated[int, Field(ge=0, le=15)] = 4
     tdma_slot_cycles: Annotated[int, Field(ge=1, le=1024)] = 8
     max_outstanding: Annotated[int, Field(ge=1, le=64)] = 4
+    prefetch_depth: Annotated[int, Field(ge=0, le=8)] = 0
     cim_macro: CimMacroConfig | None = None
 
     @model_validator(mode="after")
@@ -53,6 +58,8 @@ class MasterConfig(BaseModel):
 
 
 class SlaveConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     id: str = Field(min_length=1)
     kind: SlaveKind = "SimpleSRAM"
     base_addr: Annotated[int, Field(ge=0)] = 0
@@ -65,17 +72,27 @@ class SlaveConfig(BaseModel):
     t_rp_ns: Annotated[float, Field(ge=0.0, le=200.0)] = 14.0
     t_rcd_ns: Annotated[float, Field(ge=0.0, le=200.0)] = 14.0
     t_cas_ns: Annotated[float, Field(ge=0.0, le=200.0)] = 14.0
+    port_width_bits: Annotated[int, Field(ge=32, le=1024)] = 128
+    mem_freq_mhz: Annotated[float, Field(ge=50.0, le=3000.0)] = 1000.0
+    num_ports: Annotated[int, Field(ge=1, le=4)] = 1
 
 
 class BridgeConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     local_width_bits: Literal[32, 64, 128, 256, 512] = 64
     local_freq_mhz: Annotated[float, Field(ge=50.0, le=3000.0)] = 400.0
     cdc_sync_cycles: Annotated[int, Field(ge=1, le=16)] = 2
     store_and_forward: bool = True
+    fifo_depth: Annotated[int, Field(ge=1, le=64)] = 8
     local_masters: list[str] = Field(default_factory=lambda: ["CPU"])
+    local_slaves: list[str] = Field(default_factory=list)
 
 
 class ArchitectureSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: int = 2
     topology: TopologyKind = "shared_bus"
     tlm_mode: TlmModeKind = "TLM_AT"
     bus_width_bits: Literal[32, 64, 128, 256, 512] = 128
@@ -125,4 +142,7 @@ class ArchitectureSpec(BaseModel):
             unknown = [m for m in self.bridge.local_masters if m not in m_ids]
             if unknown:
                 raise ValueError(f"Bridge local_masters not in masters list: {unknown}")
+            unknown_s = [s for s in self.bridge.local_slaves if s not in s_ids]
+            if unknown_s:
+                raise ValueError(f"Bridge local_slaves not in slaves list: {unknown_s}")
         return self

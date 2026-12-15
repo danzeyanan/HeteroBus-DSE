@@ -30,7 +30,7 @@ if(DEFINED HETEROBUS_SYSTEMC_DIR)
     list(PREPEND CMAKE_PREFIX_PATH "${HETEROBUS_SYSTEMC_DIR}")
 endif()
 
-find_package(SystemCLanguage CONFIG QUIET)
+find_package(SystemCLanguage CONFIG QUIET NO_CMAKE_PACKAGE_REGISTRY)
 find_package(nlohmann_json CONFIG QUIET)
 find_package(GTest CONFIG QUIET)
 find_package(Threads REQUIRED)
@@ -106,6 +106,7 @@ endif()
 add_library(heterobus_core STATIC
     cpp/src/axi4_helpers.cpp
     cpp/src/arbiters.cpp
+    cpp/src/bridge.cpp
     cpp/src/memory_target.cpp
     cpp/src/topologies.cpp
     cpp/src/initiators.cpp

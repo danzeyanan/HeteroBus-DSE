@@ -1,17 +1,30 @@
-"""Persistent multi-process C++ SystemC Worker Pool (NDJSON-over-Pipe)."""
+"""Persistent multi-process C++ SystemC Worker Pool (NDJSON-over-Pipe with timeouts & stderr drain)."""
 
 from __future__ import annotations
 
+import collections
 import json
+import math
 import os
 import queue
 import subprocess
+import threading
+import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 from heterobus.schemas.mapping import SimulationRequest
 from heterobus.schemas.result import SimulationResult
+
+
+class SimulationTimeout(RuntimeError):
+    """Raised when a C++ SystemC worker simulation exceeds timeout_s."""
+
+
+class ProtocolDesyncError(RuntimeError):
+    """Raised when worker response request_id mismatches the dispatched request."""
 
 
 def find_worker_binary(project_root: Path | None = None) -> Path:
@@ -40,11 +53,21 @@ def find_worker_binary(project_root: Path | None = None) -> Path:
 
 
 class _WorkerHandle:
-    def __init__(self, binary_path: Path) -> None:
+    def __init__(self, binary_path: Path, timeout_s: float = 30.0) -> None:
+        self.binary_path = binary_path
+        self.timeout_s = timeout_s
+        self._stderr_tail: collections.deque[str] = collections.deque(maxlen=200)
+        self._stdout_queue: queue.Queue[str | None] = queue.Queue()
+        self.proc: subprocess.Popen[str]
+        self._start_process()
+
+    def _start_process(self) -> None:
         env = os.environ.copy()
         env["SYSTEMC_DISABLE_COPYRIGHT_MESSAGE"] = "1"
+        self._stderr_tail.clear()
+        self._stdout_queue = queue.Queue()
         self.proc = subprocess.Popen(
-            [str(binary_path)],
+            [str(self.binary_path)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -52,21 +75,113 @@ class _WorkerHandle:
             bufsize=1,
             env=env,
         )
+        threading.Thread(target=self._drain_stderr, args=(self.proc,), daemon=True).start()
+        threading.Thread(target=self._pump_stdout, args=(self.proc, self._stdout_queue), daemon=True).start()
 
-    def run_json(self, payload_line: str) -> dict[str, Any]:
-        assert self.proc.stdin is not None and self.proc.stdout is not None
-        self.proc.stdin.write(payload_line + "\n")
-        self.proc.stdin.flush()
-        resp_line = self.proc.stdout.readline()
-        if not resp_line:
-            stderr_txt = self.proc.stderr.read() if self.proc.stderr else ""
-            raise RuntimeError(f"heterobus_sc_worker terminated unexpectedly: {stderr_txt}")
-        return dict(json.loads(resp_line))
+        # Protocol & schema handshake
+        try:
+            hello_line = self._stdout_queue.get(timeout=10.0)
+        except queue.Empty as exc:
+            self.close()
+            raise RuntimeError(
+                f"Worker handshake timed out; stderr={list(self._stderr_tail)}"
+            ) from exc
+        if hello_line is None:
+            self.close()
+            raise RuntimeError(
+                f"Worker exited before handshake; stderr={list(self._stderr_tail)}"
+            )
+        hello_obj = json.loads(hello_line)
+        hello = hello_obj.get("hello")
+        if not isinstance(hello, dict) or int(hello.get("schema_version", 0)) != 2:
+            self.close()
+            raise ProtocolDesyncError(f"Unexpected worker handshake: {hello_obj}")
+
+    def _drain_stderr(self, proc: subprocess.Popen[str]) -> None:
+        if proc.stderr is None:
+            return
+        try:
+            for line in proc.stderr:
+                self._stderr_tail.append(line.rstrip("\r\n"))
+        except Exception:
+            pass
+
+    def _pump_stdout(
+        self,
+        proc: subprocess.Popen[str],
+        out_q: queue.Queue[str | None],
+    ) -> None:
+        if proc.stdout is None:
+            out_q.put(None)
+            return
+        try:
+            for line in proc.stdout:
+                out_q.put(line)
+        except Exception:
+            pass
+        finally:
+            out_q.put(None)
+
+    def restart(self) -> None:
+        self.close()
+        self._start_process()
+
+    def run_request(
+        self,
+        request_obj: dict[str, Any],
+        timeout_s: float | None = None,
+    ) -> dict[str, Any]:
+        eff_timeout = self.timeout_s if timeout_s is None else timeout_s
+        if self.proc.poll() is not None:
+            self.restart()
+        assert self.proc.stdin is not None
+        rid = uuid.uuid4().hex
+        envelope = {
+            "request_id": rid,
+            "timeout_s": max(1, int(math.ceil(eff_timeout))),
+            "request": request_obj,
+        }
+        try:
+            self.proc.stdin.write(json.dumps(envelope) + "\n")
+            self.proc.stdin.flush()
+        except BrokenPipeError as exc:
+            self.restart()
+            raise RuntimeError(f"Broken pipe writing to worker (rid={rid})") from exc
+
+        try:
+            resp_line = self._stdout_queue.get(timeout=eff_timeout)
+        except queue.Empty as exc:
+            tail = list(self._stderr_tail)
+            self.restart()
+            raise SimulationTimeout(
+                f"Worker timed out after {eff_timeout:.1f}s (rid={rid}); stderr_tail={tail[-10:]}"
+            ) from exc
+
+        if resp_line is None:
+            tail = list(self._stderr_tail)
+            self.restart()
+            raise RuntimeError(
+                f"heterobus_sc_worker terminated unexpectedly (rid={rid}); stderr_tail={tail[-10:]}"
+            )
+
+        resp = json.loads(resp_line)
+        if resp.get("request_id") != rid:
+            self.restart()
+            raise ProtocolDesyncError(
+                f"Protocol desync: expected request_id={rid}, got {resp.get('request_id')}"
+            )
+        result_obj = resp.get("result")
+        if not isinstance(result_obj, dict):
+            raise ProtocolDesyncError(f"Invalid worker result payload: {resp}")
+        return dict(result_obj)
 
     def close(self) -> None:
         if self.proc.poll() is None:
             if self.proc.stdin:
-                self.proc.stdin.close()
+                try:
+                    self.proc.stdin.close()
+                except Exception:
+                    pass
             try:
                 self.proc.wait(timeout=3.0)
             except subprocess.TimeoutExpired:
@@ -81,24 +196,50 @@ class PersistentSystemCPool:
         self,
         num_workers: int | None = None,
         binary_path: Path | None = None,
+        timeout_s: float = 30.0,
     ) -> None:
         self.binary_path = binary_path or find_worker_binary()
         self.num_workers = max(1, num_workers or (os.cpu_count() or 2))
+        self.timeout_s = timeout_s
         self._pool: queue.Queue[_WorkerHandle] = queue.Queue()
         self._handles: list[_WorkerHandle] = []
+        self._time_lock = threading.Lock()
+        self.total_sim_wall_s: float = 0.0
+        self.total_runs: int = 0
         for _ in range(self.num_workers):
-            h = _WorkerHandle(self.binary_path)
+            h = _WorkerHandle(self.binary_path, timeout_s=timeout_s)
             self._handles.append(h)
             self._pool.put(h)
 
-    def run(self, req: SimulationRequest) -> SimulationResult:
-        payload = req.model_dump_json()
+    def reset_stats(self) -> None:
+        with self._time_lock:
+            self.total_sim_wall_s = 0.0
+            self.total_runs = 0
+
+    def run_raw(
+        self,
+        raw_request: dict[str, Any],
+        timeout_s: float | None = None,
+    ) -> SimulationResult:
+        t0 = time.perf_counter()
         handle = self._pool.get()
         try:
-            raw = handle.run_json(payload)
-            return SimulationResult.model_validate(raw)
+            raw = handle.run_request(raw_request, timeout_s=timeout_s)
+            res = SimulationResult.model_validate(raw)
         finally:
             self._pool.put(handle)
+        dt = time.perf_counter() - t0
+        with self._time_lock:
+            self.total_sim_wall_s += dt
+            self.total_runs += 1
+        return res
+
+    def run(
+        self,
+        req: SimulationRequest,
+        timeout_s: float | None = None,
+    ) -> SimulationResult:
+        return self.run_raw(req.model_dump(), timeout_s=timeout_s)
 
     def run_batch(self, requests: list[SimulationRequest]) -> list[SimulationResult]:
         if len(requests) <= 1:

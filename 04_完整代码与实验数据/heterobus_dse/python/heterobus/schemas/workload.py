@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 OpKind = Literal["READ", "WRITE"]
 TaskTagKind = Literal["normal", "cim_weight_reload", "cim_activation", "vpu_stream", "cpu_ctrl"]
 
 
 class TaskNode(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     id: str = Field(min_length=1)
     master_id: str = Field(min_length=1)
     slave_id: str = Field(min_length=1)
@@ -24,6 +26,8 @@ class TaskNode(BaseModel):
 
 
 class WorkloadSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(min_length=1)
     description: str = ""
     tasks: list[TaskNode] = Field(min_length=1)

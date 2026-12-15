@@ -20,30 +20,15 @@
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 7.5,
+        "contention_ns": 2.5,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.044,
+      "dur": 0.053,
       "name": "vpu_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 0.0
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 10.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.064,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
       "ts": 0.0
     },
     {
@@ -65,11 +50,56 @@
       "args": {
         "beats": 16,
         "bytes": 256,
+        "contention_ns": 5.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.073,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.0
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 7.5,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.093,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.0
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 10.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.113,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.0
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
         "contention_ns": 12.5,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.084,
+      "dur": 0.133,
       "name": "vpu_0_R",
       "ph": "X",
       "pid": 1,
@@ -84,237 +114,12 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.104,
+      "dur": 0.153,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
       "ts": 0.0
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 2.5,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.124,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.0
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 17.5,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.144,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.0
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 5.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.164,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.0
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 20.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.184,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.0
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 22.5,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.204,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.0
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 25.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.224,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.0
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 27.5,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.244,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.0
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 30.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.264,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.0
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 32.5,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.284,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.0
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 35.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.304,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.0
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 37.5,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.324,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.0
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 40.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.344,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.0
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.32,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.044
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.064
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.32,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.084
     },
     {
       "args": {
@@ -324,7 +129,7 @@
         "slave": "SRAM"
       },
       "cat": "cpu_ctrl",
-      "dur": 0.31075,
+      "dur": 0.05975,
       "name": "cpu_2_R",
       "ph": "X",
       "pid": 1,
@@ -335,31 +140,31 @@
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 0.0,
+        "contention_ns": 17.5,
         "slave": "DRAM"
       },
-      "cat": "cim_weight_reload",
-      "dur": 0.325,
-      "name": "cim_0_R",
+      "cat": "vpu_stream",
+      "dur": 0.178,
+      "name": "vpu_0_R",
       "ph": "X",
       "pid": 1,
-      "tid": 3,
-      "ts": 0.104
+      "tid": 2,
+      "ts": 0.0
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 0.0,
+        "contention_ns": 20.0,
         "slave": "DRAM"
       },
-      "cat": "vpu_stream",
-      "dur": 0.325,
-      "name": "vpu_0_R",
+      "cat": "cim_weight_reload",
+      "dur": 0.198,
+      "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
-      "tid": 2,
-      "ts": 0.124
+      "tid": 3,
+      "ts": 0.0
     },
     {
       "args": {
@@ -374,262 +179,112 @@
       "ph": "X",
       "pid": 1,
       "tid": 1,
-      "ts": 0.439
+      "ts": 0.188
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 0.0,
+        "contention_ns": 22.5,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.325,
+      "dur": 0.218,
       "name": "vpu_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 0.144
+      "ts": 0.0
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 0.0,
+        "contention_ns": 25.0,
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.325,
+      "dur": 0.238,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 0.164
+      "ts": 0.0
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 0.0,
+        "contention_ns": 27.5,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.258,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.0
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 30.0,
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.325,
+      "dur": 0.278,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 0.184
+      "ts": 0.0
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 0.0,
+        "contention_ns": 32.5,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.325,
+      "dur": 0.298,
       "name": "vpu_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 0.204
+      "ts": 0.0
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 0.0,
+        "contention_ns": 35.0,
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.325,
+      "dur": 0.318,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 0.224
+      "ts": 0.0
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 0.0,
+        "contention_ns": 37.5,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.325,
+      "dur": 0.338,
       "name": "vpu_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 0.244
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.325,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.264
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.325,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.284
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.325,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.304
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.325,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.324
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.325,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.344
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.325,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.364
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.325,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.384
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.325,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.404
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.429
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.32,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.449
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.32,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.469
+      "ts": 0.0
     },
     {
       "args": {
@@ -639,12 +294,27 @@
         "slave": "SRAM"
       },
       "cat": "cpu_ctrl",
-      "dur": 0.30425,
+      "dur": 0.10425,
       "name": "cpu_4_R",
       "ph": "X",
       "pid": 1,
       "tid": 1,
-      "ts": 0.48975
+      "ts": 0.23875
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 40.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.363,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.0
     },
     {
       "args": {
@@ -653,28 +323,13 @@
         "contention_ns": 0.0,
         "slave": "DRAM"
       },
-      "cat": "cim_weight_reload",
-      "dur": 0.325,
-      "name": "cim_0_R",
+      "cat": "vpu_stream",
+      "dur": 0.33,
+      "name": "vpu_0_R",
       "ph": "X",
       "pid": 1,
-      "tid": 3,
-      "ts": 0.489
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.325,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.509
+      "tid": 2,
+      "ts": 0.053
     },
     {
       "args": {
@@ -689,7 +344,82 @@
       "ph": "X",
       "pid": 1,
       "tid": 1,
-      "ts": 0.824
+      "ts": 0.373
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.33,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.073
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.33,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.093
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.33,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.113
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.33,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.133
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.33,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.153
     },
     {
       "args": {
@@ -704,7 +434,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 0.529
+      "ts": 0.178
     },
     {
       "args": {
@@ -719,7 +449,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 0.549
+      "ts": 0.198
     },
     {
       "args": {
@@ -734,7 +464,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 0.569
+      "ts": 0.218
     },
     {
       "args": {
@@ -749,7 +479,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 0.589
+      "ts": 0.238
     },
     {
       "args": {
@@ -764,7 +494,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 0.609
+      "ts": 0.258
     },
     {
       "args": {
@@ -779,7 +509,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 0.629
+      "ts": 0.278
     },
     {
       "args": {
@@ -794,7 +524,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 0.649
+      "ts": 0.298
     },
     {
       "args": {
@@ -809,7 +539,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 0.669
+      "ts": 0.318
     },
     {
       "args": {
@@ -824,97 +554,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 0.689
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.325,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.709
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.325,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.729
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.325,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.749
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.325,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.769
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.325,
-      "name": "vpu_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 0.789
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 0.814
+      "ts": 0.338
     },
     {
       "args": {
@@ -929,7 +569,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 0.834
+      "ts": 0.363
     },
     {
       "args": {
@@ -944,7 +584,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 0.854
+      "ts": 0.383
     },
     {
       "args": {
@@ -959,7 +599,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 0.874
+      "ts": 0.403
     },
     {
       "args": {
@@ -974,7 +614,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 0.894
+      "ts": 0.423
     },
     {
       "args": {
@@ -989,7 +629,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 0.914
+      "ts": 0.443
     },
     {
       "args": {
@@ -1004,7 +644,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 0.934
+      "ts": 0.463
     },
     {
       "args": {
@@ -1019,7 +659,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 0.954
+      "ts": 0.483
     },
     {
       "args": {
@@ -1034,7 +674,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 0.974
+      "ts": 0.503
     },
     {
       "args": {
@@ -1049,7 +689,367 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 0.994
+      "ts": 0.523
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.543
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.563
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.583
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.603
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.623
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.643
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.663
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.683
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.703
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.723
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.743
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.763
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.783
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.803
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.823
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.843
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.863
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.883
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.903
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.923
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.943
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 0.963
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 0.983
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 1.003
     },
     {
       "args": {
@@ -1064,7 +1064,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.034
+      "ts": 1.043
     },
     {
       "args": {
@@ -1079,7 +1079,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.074
+      "ts": 1.083
     },
     {
       "args": {
@@ -1089,12 +1089,12 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.24,
+      "dur": 0.26,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.134
+      "ts": 1.123
     },
     {
       "args": {
@@ -1109,7 +1109,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.334
+      "ts": 1.343
     },
     {
       "args": {
@@ -1124,22 +1124,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.154
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 22.5,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.06025,
-      "name": "vpu_1_W",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 1.334
+      "ts": 1.163
     },
     {
       "args": {
@@ -1154,22 +1139,22 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.194
+      "ts": 1.203
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 45.0,
+        "contention_ns": 22.5,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.08275,
+      "dur": 0.08775,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.334
+      "ts": 1.343
     },
     {
       "args": {
@@ -1184,7 +1169,52 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.234
+      "ts": 1.243
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 45.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.11975,
+      "name": "vpu_1_W",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 1.343
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.18,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 1.283
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.16,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 1.323
     },
     {
       "args": {
@@ -1194,12 +1224,12 @@
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.10525,
+      "dur": 0.15175,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.334
+      "ts": 1.343
     },
     {
       "args": {
@@ -1209,12 +1239,27 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.18,
+      "dur": 0.16,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.274
+      "ts": 1.343
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.16,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 1.363
     },
     {
       "args": {
@@ -1224,12 +1269,12 @@
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.12775,
+      "dur": 0.18375,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.334
+      "ts": 1.343
     },
     {
       "args": {
@@ -1244,7 +1289,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.314
+      "ts": 1.383
     },
     {
       "args": {
@@ -1254,12 +1299,12 @@
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.15025,
+      "dur": 0.21575,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.334
+      "ts": 1.343
     },
     {
       "args": {
@@ -1274,7 +1319,22 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.334
+      "ts": 1.403
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.16,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 1.423
     },
     {
       "args": {
@@ -1284,12 +1344,12 @@
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.17275,
+      "dur": 0.24775,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.334
+      "ts": 1.343
     },
     {
       "args": {
@@ -1304,7 +1364,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.354
+      "ts": 1.443
     },
     {
       "args": {
@@ -1314,12 +1374,12 @@
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.19525,
+      "dur": 0.27975,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.334
+      "ts": 1.343
     },
     {
       "args": {
@@ -1334,7 +1394,22 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.374
+      "ts": 1.463
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.16,
+      "name": "cim_0_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 1.483
     },
     {
       "args": {
@@ -1344,12 +1419,12 @@
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.166,
+      "dur": 0.26,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.38575
+      "ts": 1.39475
     },
     {
       "args": {
@@ -1364,7 +1439,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.394
+      "ts": 1.503
     },
     {
       "args": {
@@ -1379,22 +1454,22 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.414
+      "ts": 1.523
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 142.25,
+        "contention_ns": 114.75,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.18,
+      "dur": 0.272,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.39425
+      "ts": 1.43075
     },
     {
       "args": {
@@ -1409,22 +1484,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.434
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 142.25,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.18,
-      "name": "vpu_1_W",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 1.41675
+      "ts": 1.543
     },
     {
       "args": {
@@ -1439,22 +1499,22 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.454
+      "ts": 1.563
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 142.25,
+        "contention_ns": 105.25,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.18,
+      "dur": 0.272,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.43925
+      "ts": 1.46275
     },
     {
       "args": {
@@ -1469,22 +1529,22 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.474
+      "ts": 1.583
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 142.25,
+        "contention_ns": 95.75,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.18,
+      "dur": 0.272,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.46175
+      "ts": 1.49475
     },
     {
       "args": {
@@ -1494,27 +1554,27 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.16,
+      "dur": 0.1665,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.494
+      "ts": 1.603
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 142.25,
+        "contention_ns": 86.25,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.18,
+      "dur": 0.272,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.48425
+      "ts": 1.52675
     },
     {
       "args": {
@@ -1524,27 +1584,27 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.16,
+      "dur": 0.1785,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.514
+      "ts": 1.623
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 142.25,
+        "contention_ns": 76.75,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.18,
+      "dur": 0.272,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.50675
+      "ts": 1.55875
     },
     {
       "args": {
@@ -1554,27 +1614,27 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.16,
+      "dur": 0.1905,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.534
+      "ts": 1.643
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 142.25,
+        "contention_ns": 67.25,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.18,
+      "dur": 0.272,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.52925
+      "ts": 1.59075
     },
     {
       "args": {
@@ -1584,12 +1644,27 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.16,
+      "dur": 0.2025,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.554
+      "ts": 1.663
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 57.75,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.272,
+      "name": "vpu_1_W",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 1.62275
     },
     {
       "args": {
@@ -1599,12 +1674,12 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.16,
+      "dur": 0.2145,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.574
+      "ts": 1.683
     },
     {
       "args": {
@@ -1614,42 +1689,27 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.16,
+      "dur": 0.2265,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.594
+      "ts": 1.703
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 142.25,
+        "contention_ns": 48.25,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.18,
+      "dur": 0.298,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.57425
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 142.25,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.208,
-      "name": "vpu_1_W",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 1.55175
+      "ts": 1.65475
     },
     {
       "args": {
@@ -1659,27 +1719,27 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.16,
+      "dur": 0.2385,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.614
+      "ts": 1.723
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 142.25,
+        "contention_ns": 22.75,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.18,
+      "dur": 0.272,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.59675
+      "ts": 1.70275
     },
     {
       "args": {
@@ -1689,27 +1749,42 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.16,
+      "dur": 0.2385,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.634
+      "ts": 1.743
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 142.25,
+        "contention_ns": 13.25,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.18,
+      "dur": 0.256,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.61925
+      "ts": 1.73475
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 3.75,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.256,
+      "name": "vpu_1_W",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 1.76675
     },
     {
       "args": {
@@ -1719,27 +1794,27 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.16,
+      "dur": 0.256,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.654
+      "ts": 1.7695
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 142.25,
+        "contention_ns": 0.0,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.18,
+      "dur": 0.256,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.64175
+      "ts": 1.79875
     },
     {
       "args": {
@@ -1749,27 +1824,27 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.16,
+      "dur": 0.268,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.674
+      "ts": 1.8015
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 142.25,
+        "contention_ns": 0.0,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.18,
+      "dur": 0.256,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.66425
+      "ts": 1.83075
     },
     {
       "args": {
@@ -1779,27 +1854,12 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.16,
+      "dur": 0.256,
       "name": "cim_0_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 1.694
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 142.25,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.18,
-      "name": "vpu_1_W",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 1.68675
+      "ts": 1.8335
     },
     {
       "args": {
@@ -1808,28 +1868,133 @@
         "contention_ns": 0.0,
         "slave": "DRAM"
       },
-      "cat": "cim_weight_reload",
+      "cat": "vpu_stream",
+      "dur": 0.24,
+      "name": "vpu_1_W",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 1.86275
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.224,
+      "name": "vpu_1_W",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 1.89475
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.182,
+      "name": "vpu_1_W",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 1.95275
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.5,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.176,
+      "name": "vpu_1_W",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 1.97475
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 7.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.176,
+      "name": "vpu_1_W",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 1.99075
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
       "dur": 0.16,
-      "name": "cim_0_R",
+      "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
-      "tid": 3,
-      "ts": 1.714
+      "tid": 2,
+      "ts": 2.02275
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 142.25,
+        "contention_ns": 0.0,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.18,
+      "dur": 0.144,
       "name": "vpu_1_W",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 1.70925
+      "ts": 2.05475
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.128,
+      "name": "vpu_1_W",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 2.08675
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 6.5,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.128,
+      "name": "vpu_1_W",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 2.10275
     },
     {
       "args": {
@@ -1839,177 +2004,12 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.16,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 1.734
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 119.75,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.1575,
-      "name": "vpu_1_W",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 1.75425
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.16,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 1.754
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.16,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 1.774
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 136.75,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.1745,
-      "name": "vpu_1_W",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 1.75975
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.16,
-      "name": "cim_0_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 1.794
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 142.25,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.18,
-      "name": "vpu_1_W",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 1.77675
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 142.25,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.18,
-      "name": "vpu_1_W",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 1.79925
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 142.25,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.18,
-      "name": "vpu_1_W",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 1.82175
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 142.25,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.18,
-      "name": "vpu_1_W",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 1.84425
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.0365,
+      "dur": 0.126,
       "name": "cim_1_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 2.004
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 142.25,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.18,
-      "name": "vpu_1_W",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 1.86675
+      "ts": 2.1395
     },
     {
       "args": {
@@ -2019,27 +2019,12 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.0565,
+      "dur": 0.146,
       "name": "cim_1_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 2.004
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 142.25,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.18,
-      "name": "vpu_1_W",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 1.88925
+      "ts": 2.1395
     },
     {
       "args": {
@@ -2049,12 +2034,12 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.0765,
+      "dur": 0.166,
       "name": "cim_1_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 2.004
+      "ts": 2.1395
     },
     {
       "args": {
@@ -2064,12 +2049,27 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.0965,
+      "dur": 0.186,
       "name": "cim_1_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 2.004
+      "ts": 2.1395
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 13.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.208,
+      "name": "vpu_1_W",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 2.11875
     },
     {
       "args": {
@@ -2079,12 +2079,12 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.1165,
+      "dur": 0.206,
       "name": "cim_1_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 2.004
+      "ts": 2.1395
     },
     {
       "args": {
@@ -2094,12 +2094,12 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.1365,
+      "dur": 0.226,
       "name": "cim_1_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 2.004
+      "ts": 2.1395
     },
     {
       "args": {
@@ -2109,12 +2109,12 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.1565,
+      "dur": 0.246,
       "name": "cim_1_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 2.004
+      "ts": 2.1395
     },
     {
       "args": {
@@ -2124,12 +2124,12 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.1765,
+      "dur": 0.266,
       "name": "cim_1_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 2.004
+      "ts": 2.1395
     },
     {
       "args": {
@@ -2144,7 +2144,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 2.0405
+      "ts": 2.2655
     },
     {
       "args": {
@@ -2159,7 +2159,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 2.0605
+      "ts": 2.2855
     },
     {
       "args": {
@@ -2174,7 +2174,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 2.0805
+      "ts": 2.3055
     },
     {
       "args": {
@@ -2189,67 +2189,37 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 2.1005
+      "ts": 2.3255
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 2.5,
+        "contention_ns": 0.0,
         "slave": "DRAM"
       },
-      "cat": "vpu_stream",
-      "dur": 0.17125,
-      "name": "vpu_2_R",
+      "cat": "cim_weight_reload",
+      "dur": 0.16,
+      "name": "cim_1_R",
       "ph": "X",
       "pid": 1,
-      "tid": 2,
-      "ts": 2.10925
+      "tid": 3,
+      "ts": 2.3455
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 5.0,
+        "contention_ns": 0.0,
         "slave": "DRAM"
       },
-      "cat": "vpu_stream",
-      "dur": 0.19125,
-      "name": "vpu_2_R",
+      "cat": "cim_weight_reload",
+      "dur": 0.16,
+      "name": "cim_1_R",
       "ph": "X",
       "pid": 1,
-      "tid": 2,
-      "ts": 2.10925
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 7.5,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.21125,
-      "name": "vpu_2_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 2.10925
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 10.0,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.23125,
-      "name": "vpu_2_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 2.10925
+      "tid": 3,
+      "ts": 2.3655
     },
     {
       "args": {
@@ -2258,238 +2228,133 @@
         "contention_ns": 1.25,
         "slave": "DRAM"
       },
-      "cat": "cim_weight_reload",
-      "dur": 0.24,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.1205
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 15.0,
-        "slave": "DRAM"
-      },
       "cat": "vpu_stream",
-      "dur": 0.27125,
+      "dur": 0.17875,
       "name": "vpu_2_R",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.10925
+      "ts": 2.36675
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 17.5,
+        "contention_ns": 3.75,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.29125,
+      "dur": 0.19875,
       "name": "vpu_2_R",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.10925
+      "ts": 2.36675
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 20.0,
+        "contention_ns": 6.25,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.31125,
+      "dur": 0.21875,
       "name": "vpu_2_R",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.10925
+      "ts": 2.36675
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 0.0,
+        "contention_ns": 8.75,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.33125,
+      "dur": 0.23875,
       "name": "vpu_2_R",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.10925
+      "ts": 2.36675
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.1405
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.3,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.1805
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.34,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.1605
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.2005
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.2205
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.2405
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.2605
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
+        "contention_ns": 11.25,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.32,
+      "dur": 0.25875,
       "name": "vpu_2_R",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.2805
+      "ts": 2.36675
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 0.0,
+        "contention_ns": 13.75,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.32,
+      "dur": 0.27875,
       "name": "vpu_2_R",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.3005
+      "ts": 2.36675
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 0.0,
+        "contention_ns": 16.25,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.32,
+      "dur": 0.29875,
       "name": "vpu_2_R",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.3205
+      "ts": 2.36675
     },
     {
       "args": {
         "beats": 16,
         "bytes": 256,
-        "contention_ns": 0.0,
+        "contention_ns": 18.75,
         "slave": "DRAM"
       },
       "cat": "vpu_stream",
-      "dur": 0.32,
+      "dur": 0.31875,
       "name": "vpu_2_R",
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.3405
+      "ts": 2.36675
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 2.5,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 2.3855
     },
     {
       "args": {
@@ -2504,7 +2369,97 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 2.3605
+      "ts": 2.4055
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 2.4255
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 2.4455
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 2.4655
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 2.4855
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 2.5055
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 2.5255
     },
     {
       "args": {
@@ -2519,7 +2474,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.3805
+      "ts": 2.5455
     },
     {
       "args": {
@@ -2534,7 +2489,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.4005
+      "ts": 2.5655
     },
     {
       "args": {
@@ -2549,7 +2504,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.4205
+      "ts": 2.5855
     },
     {
       "args": {
@@ -2564,142 +2519,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.4405
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.4605
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.4805
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.5005
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.5205
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.5405
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.5605
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.5805
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.3,
-      "name": "vpu_2_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 2.6205
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "vpu_stream",
-      "dur": 0.34,
-      "name": "vpu_2_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 2,
-      "ts": 2.6005
+      "ts": 2.6055
     },
     {
       "args": {
@@ -2714,7 +2534,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.6405
+      "ts": 2.6255
     },
     {
       "args": {
@@ -2729,22 +2549,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.6605
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.6805
+      "ts": 2.6455
     },
     {
       "args": {
@@ -2759,7 +2564,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.7005
+      "ts": 2.6655
     },
     {
       "args": {
@@ -2774,7 +2579,127 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.7205
+      "ts": 2.6855
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 2.7055
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 2.7255
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 2.7455
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 2.7655
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 2.7855
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 2.8055
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 2.8255
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 2.8455
     },
     {
       "args": {
@@ -2789,7 +2714,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.7405
+      "ts": 2.8655
     },
     {
       "args": {
@@ -2804,112 +2729,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.7605
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.7805
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.3,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.8205
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.34,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.8005
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.8405
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.8605
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.8805
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 2.9005
+      "ts": 2.8855
     },
     {
       "args": {
@@ -2924,7 +2744,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.9205
+      "ts": 2.9055
     },
     {
       "args": {
@@ -2939,7 +2759,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.9405
+      "ts": 2.9255
     },
     {
       "args": {
@@ -2954,7 +2774,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.9605
+      "ts": 2.9455
     },
     {
       "args": {
@@ -2969,22 +2789,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 2.9805
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.32,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 3.0005
+      "ts": 2.9655
     },
     {
       "args": {
@@ -2999,7 +2804,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 3.0205
+      "ts": 2.9855
     },
     {
       "args": {
@@ -3014,7 +2819,127 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 3.0405
+      "ts": 3.0055
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 3.0255
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 3.0455
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 3.0655
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 3.0855
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 3.1055
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 3.1255
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 3.1455
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.32,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 3.1655
     },
     {
       "args": {
@@ -3029,7 +2954,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 3.0605
+      "ts": 3.1855
     },
     {
       "args": {
@@ -3044,7 +2969,97 @@
       "ph": "X",
       "pid": 1,
       "tid": 2,
-      "ts": 3.0805
+      "ts": 3.2055
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_2_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 3.2255
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_2_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 3.2455
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_2_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 3.2655
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_2_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 3.2855
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_2_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 3.3055
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "vpu_stream",
+      "dur": 0.32,
+      "name": "vpu_2_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 2,
+      "ts": 3.3255
     },
     {
       "args": {
@@ -3059,7 +3074,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.1005
+      "ts": 3.3455
     },
     {
       "args": {
@@ -3074,7 +3089,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.1205
+      "ts": 3.3655
     },
     {
       "args": {
@@ -3089,7 +3104,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.1405
+      "ts": 3.3855
     },
     {
       "args": {
@@ -3104,7 +3119,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.1605
+      "ts": 3.4055
     },
     {
       "args": {
@@ -3119,7 +3134,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.1805
+      "ts": 3.4255
     },
     {
       "args": {
@@ -3134,7 +3149,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.2005
+      "ts": 3.4455
     },
     {
       "args": {
@@ -3149,7 +3164,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.2205
+      "ts": 3.4655
     },
     {
       "args": {
@@ -3159,12 +3174,12 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.24,
+      "dur": 0.32,
       "name": "cim_1_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.3205
+      "ts": 3.4855
     },
     {
       "args": {
@@ -3179,37 +3194,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.4205
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.14,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 3.4605
-    },
-    {
-      "args": {
-        "beats": 16,
-        "bytes": 256,
-        "contention_ns": 0.0,
-        "slave": "DRAM"
-      },
-      "cat": "cim_weight_reload",
-      "dur": 0.18,
-      "name": "cim_1_R",
-      "ph": "X",
-      "pid": 1,
-      "tid": 3,
-      "ts": 3.4405
+      "ts": 3.6655
     },
     {
       "args": {
@@ -3224,7 +3209,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.4805
+      "ts": 3.6855
     },
     {
       "args": {
@@ -3239,7 +3224,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.5005
+      "ts": 3.7055
     },
     {
       "args": {
@@ -3254,7 +3239,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.5205
+      "ts": 3.7255
     },
     {
       "args": {
@@ -3269,7 +3254,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.5405
+      "ts": 3.7455
     },
     {
       "args": {
@@ -3284,7 +3269,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.5605
+      "ts": 3.7655
     },
     {
       "args": {
@@ -3299,7 +3284,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.5805
+      "ts": 3.7855
     },
     {
       "args": {
@@ -3314,7 +3299,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.6005
+      "ts": 3.8055
     },
     {
       "args": {
@@ -3329,7 +3314,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.6205
+      "ts": 3.8255
     },
     {
       "args": {
@@ -3344,7 +3329,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.6405
+      "ts": 3.8455
     },
     {
       "args": {
@@ -3359,7 +3344,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.6605
+      "ts": 3.8655
     },
     {
       "args": {
@@ -3374,7 +3359,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.6805
+      "ts": 3.8855
     },
     {
       "args": {
@@ -3389,7 +3374,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.7005
+      "ts": 3.9055
     },
     {
       "args": {
@@ -3404,7 +3389,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.7205
+      "ts": 3.9255
     },
     {
       "args": {
@@ -3419,7 +3404,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.7405
+      "ts": 3.9455
     },
     {
       "args": {
@@ -3429,12 +3414,12 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.14,
+      "dur": 0.16,
       "name": "cim_1_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.7805
+      "ts": 3.9655
     },
     {
       "args": {
@@ -3444,12 +3429,27 @@
         "slave": "DRAM"
       },
       "cat": "cim_weight_reload",
-      "dur": 0.18,
+      "dur": 0.16,
       "name": "cim_1_R",
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.7605
+      "ts": 3.9855
+    },
+    {
+      "args": {
+        "beats": 16,
+        "bytes": 256,
+        "contention_ns": 0.0,
+        "slave": "DRAM"
+      },
+      "cat": "cim_weight_reload",
+      "dur": 0.16,
+      "name": "cim_1_R",
+      "ph": "X",
+      "pid": 1,
+      "tid": 3,
+      "ts": 4.0055
     },
     {
       "args": {
@@ -3464,7 +3464,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.9905
+      "ts": 4.2155
     },
     {
       "args": {
@@ -3479,7 +3479,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.9905
+      "ts": 4.2155
     },
     {
       "args": {
@@ -3494,7 +3494,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.9905
+      "ts": 4.2155
     },
     {
       "args": {
@@ -3509,7 +3509,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.9905
+      "ts": 4.2155
     },
     {
       "args": {
@@ -3524,7 +3524,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.9905
+      "ts": 4.2155
     },
     {
       "args": {
@@ -3539,7 +3539,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.9905
+      "ts": 4.2155
     },
     {
       "args": {
@@ -3554,7 +3554,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.9905
+      "ts": 4.2155
     },
     {
       "args": {
@@ -3569,7 +3569,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 3.9905
+      "ts": 4.2155
     },
     {
       "args": {
@@ -3584,7 +3584,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 4.02625
+      "ts": 4.25125
     },
     {
       "args": {
@@ -3599,7 +3599,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 4.04875
+      "ts": 4.27375
     },
     {
       "args": {
@@ -3614,7 +3614,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 4.07125
+      "ts": 4.29625
     },
     {
       "args": {
@@ -3629,7 +3629,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 4.09375
+      "ts": 4.31875
     },
     {
       "args": {
@@ -3644,7 +3644,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 4.11625
+      "ts": 4.34125
     },
     {
       "args": {
@@ -3659,7 +3659,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 4.13875
+      "ts": 4.36375
     },
     {
       "args": {
@@ -3674,7 +3674,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 4.16125
+      "ts": 4.38625
     },
     {
       "args": {
@@ -3689,7 +3689,7 @@
       "ph": "X",
       "pid": 1,
       "tid": 3,
-      "ts": 4.18375
+      "ts": 4.40875
     }
   ]
 }

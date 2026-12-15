@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <systemc>
@@ -13,6 +14,7 @@
 #include "heterobus/initiators/hetero_initiator.hpp"
 #include "heterobus/targets/memory_target.hpp"
 #include "heterobus/tlm/axi4_extension.hpp"
+#include "heterobus/topologies/bridge.hpp"
 #include "heterobus/topologies/interconnect.hpp"
 #include "heterobus/trace/perfetto_exporter.hpp"
 
@@ -25,6 +27,15 @@ double percentile_ns(const std::vector<uint64_t>& sorted_ps, double q) {
     size_t idx = static_cast<size_t>(q * static_cast<double>(sorted_ps.size() - 1));
     idx = std::min(idx, sorted_ps.size() - 1);
     return static_cast<double>(sorted_ps[idx]) / 1000.0;
+}
+
+std::string join_strings(const std::vector<std::string>& items, const std::string& sep) {
+    std::string out;
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (i > 0) out += sep;
+        out += items[i];
+    }
+    return out;
 }
 
 }  // namespace
@@ -49,7 +60,6 @@ nlohmann::json run_systemc_simulation(const SimulationRequest& req) {
         event_storage.push_back(std::move(ev));
     }
 
-    // Partition tasks per master (applying mapping overrides)
     std::unordered_map<std::string, std::vector<TaskNodeSpec>> master_tasks;
     for (const auto& t : req.workload.tasks) {
         TaskNodeSpec eff = t;
@@ -64,34 +74,176 @@ nlohmann::json run_systemc_simulation(const SimulationRequest& req) {
         master_tasks[eff.master_id].push_back(std::move(eff));
     }
 
-    // Instantiate interconnect
-    InterconnectSC bus("interconnect", req.architecture, trace_ptr);
-
-    // Instantiate memory targets
     std::vector<std::unique_ptr<MemoryTargetSC>> targets;
-    for (size_t j = 0; j < req.architecture.slaves.size(); ++j) {
-        auto tgt = std::make_unique<MemoryTargetSC>(
-            ("target_" + std::to_string(j)).c_str(), req.architecture.slaves[j]);
-        (*bus.init_sockets[j]).bind(tgt->socket);
-        targets.push_back(std::move(tgt));
-    }
-
-    // Instantiate initiators
     std::vector<std::unique_ptr<HeteroInitiatorSC>> initiators;
-    for (size_t i = 0; i < req.architecture.masters.size(); ++i) {
-        const auto& m = req.architecture.masters[i];
-        auto init = std::make_unique<HeteroInitiatorSC>(
-            ("init_" + std::to_string(i)).c_str(),
-            static_cast<int>(i),
-            m,
-            req.architecture,
-            master_tasks[m.id],
-            &dag_state,
-            &pool,
-            trace_ptr,
-            req.options.quantum_ns);
-        init->socket.bind(*bus.target_sockets[i]);
-        initiators.push_back(std::move(init));
+    std::unique_ptr<InterconnectSC> local_bus;
+    std::unique_ptr<InterconnectSC> backbone_bus;
+    std::unique_ptr<BridgeSC> bridge;
+
+    std::unordered_set<std::string> local_master_ids(
+        req.architecture.bridge.local_masters.begin(),
+        req.architecture.bridge.local_masters.end());
+    std::unordered_set<std::string> local_slave_ids(
+        req.architecture.bridge.local_slaves.begin(),
+        req.architecture.bridge.local_slaves.end());
+
+    const bool use_hierarchical =
+        (req.architecture.topology == "hierarchical_bus" && !local_master_ids.empty());
+
+    if (!use_hierarchical) {
+        // Single flat domain: shared_bus or crossbar
+        ArchitectureSpec bus_arch = req.architecture;
+        if (bus_arch.topology == "hierarchical_bus") {
+            bus_arch.topology = "shared_bus";
+        }
+        backbone_bus = std::make_unique<InterconnectSC>("backbone_bus", bus_arch, trace_ptr);
+
+        for (size_t j = 0; j < req.architecture.slaves.size(); ++j) {
+            auto tgt = std::make_unique<MemoryTargetSC>(
+                ("target_" + std::to_string(j)).c_str(), req.architecture.slaves[j]);
+            (*backbone_bus->init_sockets[j]).bind(tgt->socket);
+            targets.push_back(std::move(tgt));
+        }
+
+        for (size_t i = 0; i < req.architecture.masters.size(); ++i) {
+            const auto& m = req.architecture.masters[i];
+            auto init = std::make_unique<HeteroInitiatorSC>(
+                ("init_" + std::to_string(i)).c_str(),
+                static_cast<int>(i),
+                m,
+                bus_arch,
+                master_tasks[m.id],
+                &dag_state,
+                &pool,
+                trace_ptr,
+                req.options.quantum_ns);
+            init->socket.bind(*backbone_bus->target_sockets[i]);
+            initiators.push_back(std::move(init));
+        }
+    } else {
+        // M1: True hierarchical_bus: Local InterconnectSC <-> BridgeSC <-> Backbone InterconnectSC
+        std::vector<MasterSpec> local_masters;
+        std::vector<MasterSpec> bb_masters;
+        for (const auto& m : req.architecture.masters) {
+            if (local_master_ids.count(m.id)) {
+                local_masters.push_back(m);
+            } else {
+                bb_masters.push_back(m);
+            }
+        }
+
+        std::vector<SlaveSpec> local_slaves;
+        std::vector<SlaveSpec> bb_slaves;
+        for (const auto& s : req.architecture.slaves) {
+            if (local_slave_ids.count(s.id)) {
+                local_slaves.push_back(s);
+            } else {
+                bb_slaves.push_back(s);
+            }
+        }
+
+        // Local domain architecture
+        ArchitectureSpec local_arch = req.architecture;
+        local_arch.topology = "shared_bus";
+        local_arch.bus_width_bits = req.architecture.bridge.local_width_bits;
+        local_arch.bus_freq_mhz = req.architecture.bridge.local_freq_mhz;
+        local_arch.masters = local_masters;
+        local_arch.slaves = local_slaves;
+
+        std::vector<std::vector<PortAddressRange>> local_port_ranges;
+        for (const auto& ls : local_slaves) {
+            local_port_ranges.push_back({PortAddressRange{ls.base_addr, ls.size_bytes}});
+        }
+        // Extra bridge port on local bus covers all backbone slave ranges
+        if (!bb_slaves.empty()) {
+            std::vector<PortAddressRange> bb_ranges;
+            for (const auto& bs : bb_slaves) {
+                bb_ranges.push_back(PortAddressRange{bs.base_addr, bs.size_bytes});
+            }
+            local_port_ranges.push_back(std::move(bb_ranges));
+        }
+
+        local_bus = std::make_unique<InterconnectSC>(
+            "local_bus", local_arch, trace_ptr, std::move(local_port_ranges));
+
+        // Instantiate local targets
+        for (size_t k = 0; k < local_slaves.size(); ++k) {
+            auto tgt = std::make_unique<MemoryTargetSC>(
+                ("local_target_" + std::to_string(k)).c_str(), local_slaves[k]);
+            (*local_bus->init_sockets[k]).bind(tgt->socket);
+            targets.push_back(std::move(tgt));
+        }
+
+        // Instantiate local initiators
+        for (size_t i = 0; i < local_masters.size(); ++i) {
+            const auto& m = local_masters[i];
+            auto init = std::make_unique<HeteroInitiatorSC>(
+                ("local_init_" + std::to_string(i)).c_str(),
+                static_cast<int>(i),
+                m,
+                local_arch,
+                master_tasks[m.id],
+                &dag_state,
+                &pool,
+                trace_ptr,
+                req.options.quantum_ns);
+            init->socket.bind(*local_bus->target_sockets[i]);
+            initiators.push_back(std::move(init));
+        }
+
+        // Backbone domain architecture (backbone masters + bridge upstream port)
+        ArchitectureSpec bb_arch = req.architecture;
+        bb_arch.topology = "shared_bus";
+        MasterSpec bridge_master = local_masters.front();
+        bridge_master.id = "__bridge_port__";
+        for (const auto& lm : local_masters) {
+            bridge_master.priority = std::max(bridge_master.priority, lm.priority);
+            bridge_master.qos = std::max(bridge_master.qos, lm.qos);
+            bridge_master.weight = std::max(bridge_master.weight, lm.weight);
+        }
+        bb_arch.masters = bb_masters;
+        bb_arch.masters.push_back(bridge_master);
+        bb_arch.slaves = bb_slaves;
+
+        backbone_bus = std::make_unique<InterconnectSC>("backbone_bus", bb_arch, trace_ptr);
+
+        // Bind backbone targets
+        for (size_t j = 0; j < bb_slaves.size(); ++j) {
+            auto tgt = std::make_unique<MemoryTargetSC>(
+                ("bb_target_" + std::to_string(j)).c_str(), bb_slaves[j]);
+            (*backbone_bus->init_sockets[j]).bind(tgt->socket);
+            targets.push_back(std::move(tgt));
+        }
+
+        // Bind backbone initiators
+        for (size_t i = 0; i < bb_masters.size(); ++i) {
+            const auto& m = bb_masters[i];
+            auto init = std::make_unique<HeteroInitiatorSC>(
+                ("bb_init_" + std::to_string(i)).c_str(),
+                static_cast<int>(local_masters.size() + i),
+                m,
+                bb_arch,
+                master_tasks[m.id],
+                &dag_state,
+                &pool,
+                trace_ptr,
+                req.options.quantum_ns);
+            init->socket.bind(*backbone_bus->target_sockets[i]);
+            initiators.push_back(std::move(init));
+        }
+
+        // Instantiate & bind BridgeSC between local_bus[bridge_port] and backbone_bus[bb_masters.size()]
+        if (!bb_slaves.empty()) {
+            bridge = std::make_unique<BridgeSC>(
+                "bus_bridge",
+                req.architecture.bridge,
+                req.architecture.bus_width_bits,
+                req.architecture.bus_freq_mhz);
+            size_t bridge_out_port = local_slaves.size();
+            size_t bb_bridge_in_port = bb_masters.size();
+            (*local_bus->init_sockets[bridge_out_port]).bind(bridge->target_socket);
+            bridge->init_socket.bind(*backbone_bus->target_sockets[bb_bridge_in_port]);
+        }
     }
 
     // Optional SystemC VCD trace
@@ -102,14 +254,13 @@ nlohmann::json run_systemc_simulation(const SimulationRequest& req) {
             vcd_base = vcd_base.substr(0, vcd_base.size() - 4);
         }
         vcd = sc_core::sc_create_vcd_trace_file(vcd_base.c_str());
-        if (vcd != nullptr) {
+        if (vcd != nullptr && backbone_bus != nullptr) {
             vcd->set_time_unit(1, sc_core::SC_PS);
-            sc_core::sc_trace(vcd, bus.active_master_sig, "bus.active_master");
-            sc_core::sc_trace(vcd, bus.pending_reqs_sig, "bus.pending_reqs");
+            sc_core::sc_trace(vcd, backbone_bus->active_master_sig, "bus.active_master");
+            sc_core::sc_trace(vcd, backbone_bus->pending_reqs_sig, "bus.pending_reqs");
         }
     }
 
-    // Run discrete-event simulation until all tasks finish
     sc_core::sc_start();
 
     if (vcd != nullptr) {
@@ -124,6 +275,41 @@ nlohmann::json run_systemc_simulation(const SimulationRequest& req) {
     double wall_ms = std::chrono::duration<double, std::milli>(
                          std::chrono::steady_clock::now() - wall_start)
                          .count();
+
+    // M4: Check task completion invariant -> report deadlock explicitly instead of silent "ok"
+    std::vector<std::string> undone;
+    for (const auto& t : req.workload.tasks) {
+        if (!dag_state.task_done[t.id]) {
+            undone.push_back(t.id);
+        }
+    }
+    if (!undone.empty()) {
+        return {
+            {"schema_version", 2},
+            {"status", "deadlock"},
+            {"error_message", "unfinished tasks: " + join_strings(undone, ",")},
+            {"tlm_mode", req.architecture.tlm_mode},
+            {"total_sim_time_ps", total_sim_ps},
+            {"wall_time_ms", wall_ms},
+        };
+    }
+
+    uint64_t addr_errors = 0;
+    if (local_bus) addr_errors += local_bus->address_errors();
+    if (backbone_bus) addr_errors += backbone_bus->address_errors();
+    for (const auto& init : initiators) addr_errors += init->address_errors();
+
+    if (addr_errors > 0) {
+        return {
+            {"schema_version", 2},
+            {"status", "error"},
+            {"error_message", "unmapped address decode error"},
+            {"tlm_mode", req.architecture.tlm_mode},
+            {"total_sim_time_ps", total_sim_ps},
+            {"wall_time_ms", wall_ms},
+            {"address_errors", addr_errors},
+        };
+    }
 
     uint64_t total_tx = 0;
     uint64_t total_bytes = 0;
@@ -156,21 +342,27 @@ nlohmann::json run_systemc_simulation(const SimulationRequest& req) {
 
         QuadrantWallPs qw = init->compute_orthogonal_quadrants();
         uint64_t c_ps = qw.compute_ps;
-        uint64_t tr_ps = qw.transfer_ps;
-        uint64_t ct_ps = qw.contention_ps;
         uint64_t os_ps = qw.stall_ps;
+        uint64_t aw_ps = qw.arb_wait_ps;
+        uint64_t bx_ps = qw.bus_xfer_ps;
+        uint64_t mem_ps = qw.memory_ps;
+        uint64_t rw_ps = qw.resp_wait_ps;
+        uint64_t active_ps = qw.active_window_ps;
+        uint64_t idle_ps = (total_sim_ps >= active_ps) ? (total_sim_ps - active_ps) : 0;
+
+        // Backward-compatible 4-quadrant projection
+        uint64_t tr_ps = bx_ps + mem_ps;
+        uint64_t ct_ps = aw_ps + rw_ps;
 
         double m_tp = (total_sim_ps > 0)
                           ? (static_cast<double>(m_bytes) / (static_cast<double>(total_sim_ps) / 1e12)) / 1e9
                           : 0.0;
         if (m_bytes > 0) {
-            // Active-bus effective bandwidth (bytes / (transfer + contention)) captures
-            // true per-master service rate and starvation under arbitration contention.
             uint64_t active_bus_ps = std::max<uint64_t>(1, tr_ps + ct_ps);
             double eff_bw = (static_cast<double>(m_bytes) / (static_cast<double>(active_bus_ps) / 1e12)) / 1e9;
             master_norm_bw.push_back(eff_bw / static_cast<double>(std::max(1, init->spec().weight)));
         }
-        double denom = static_cast<double>(std::max<uint64_t>(1, c_ps + tr_ps + ct_ps + os_ps));
+        double denom = static_cast<double>(std::max<uint64_t>(1, active_ps));
 
         masters_json[init->spec().id] = {
             {"master_id", init->spec().id},
@@ -187,14 +379,23 @@ nlohmann::json run_systemc_simulation(const SimulationRequest& req) {
             {"transfer_time_ps", tr_ps},
             {"contention_time_ps", ct_ps},
             {"outstanding_stall_ps", os_ps},
+            {"arb_wait_time_ps", aw_ps},
+            {"bus_xfer_time_ps", bx_ps},
+            {"memory_time_ps", mem_ps},
+            {"resp_wait_time_ps", rw_ps},
+            {"active_window_ps", active_ps},
+            {"idle_time_ps", idle_ps},
             {"rho_compute", static_cast<double>(c_ps) / denom},
             {"rho_transfer", static_cast<double>(tr_ps) / denom},
             {"rho_contention", static_cast<double>(ct_ps) / denom},
             {"rho_outstanding_stall", static_cast<double>(os_ps) / denom},
+            {"rho_arb_wait", static_cast<double>(aw_ps) / denom},
+            {"rho_bus_xfer", static_cast<double>(bx_ps) / denom},
+            {"rho_memory", static_cast<double>(mem_ps) / denom},
+            {"rho_resp_wait", static_cast<double>(rw_ps) / denom},
         };
     }
 
-    // Jain's Fairness Index across active masters (weight-normalized throughput)
     double jains = 1.0;
     if (master_norm_bw.size() > 1) {
         double sum = 0.0;
@@ -211,12 +412,14 @@ nlohmann::json run_systemc_simulation(const SimulationRequest& req) {
     double sys_tp = (total_sim_ps > 0)
                         ? (static_cast<double>(total_bytes) / (static_cast<double>(total_sim_ps) / 1e12)) / 1e9
                         : 0.0;
-    // True busy-time bus utilization: total_busy_ps / (total_sim_time_ps * num_channels)
-    double util_denom = static_cast<double>(total_sim_ps) *
-                        static_cast<double>(std::max<size_t>(1, bus.num_channels()));
-    double util = (util_denom > 0.0)
-                      ? std::min(1.0, static_cast<double>(bus.total_busy_ps()) / util_denom)
-                      : 0.0;
+
+    uint64_t busy_ps = backbone_bus ? backbone_bus->total_busy_ps() : 0;
+    size_t ch_cnt = backbone_bus ? backbone_bus->num_channels() : 1;
+    double util_denom = static_cast<double>(total_sim_ps) * static_cast<double>(std::max<size_t>(1, ch_cnt));
+    double util = (util_denom > 0.0) ? std::min(1.0, static_cast<double>(busy_ps) / util_denom) : 0.0;
+
+    uint64_t wasted_cycles = (backbone_bus ? backbone_bus->tdma_wasted_cycles() : 0) +
+                             (local_bus ? local_bus->tdma_wasted_cycles() : 0);
 
     nlohmann::json tx_arr = nlohmann::json::array();
     for (const auto& r : dag_state.tx_records) {
@@ -234,10 +437,13 @@ nlohmann::json run_systemc_simulation(const SimulationRequest& req) {
             {"contention_ps", r.contention_ps},
             {"target_ps", r.target_ps},
             {"bridge_ps", r.bridge_ps},
+            {"mem_queue_ps", r.mem_queue_ps},
+            {"resp_wait_ps", r.resp_wait_ps},
         });
     }
 
     return {
+        {"schema_version", 2},
         {"status", "ok"},
         {"error_message", ""},
         {"tlm_mode", req.architecture.tlm_mode},
@@ -247,10 +453,11 @@ nlohmann::json run_systemc_simulation(const SimulationRequest& req) {
         {"total_bytes", total_bytes},
         {"system_throughput_gbps", sys_tp},
         {"bus_utilization", util},
-        {"bridge_pack_cycles", bus.bridge_pack_cycles()},
-        {"tdma_wasted_cycles", bus.tdma_wasted_cycles()},
+        {"bridge_pack_cycles", bridge ? bridge->pack_cycles() : 0},
+        {"tdma_wasted_cycles", wasted_cycles},
         {"dram_row_hits", dram_hits},
         {"dram_row_conflicts", dram_conflicts},
+        {"address_errors", addr_errors},
         {"cim_weight_reload_bytes", cim_reload_bytes},
         {"cim_weight_reload_ratio",
          static_cast<double>(cim_reload_bytes) / static_cast<double>(std::max<uint64_t>(1, total_bytes))},

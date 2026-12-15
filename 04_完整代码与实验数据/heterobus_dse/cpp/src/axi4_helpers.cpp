@@ -30,8 +30,17 @@ std::vector<Axi4BurstChunk> split_axi4_bursts(
 
 SimulationRequest parse_simulation_request(const nlohmann::json& j) {
     SimulationRequest req;
+    req.schema_version = j.value("schema_version", 2);
+    if (req.schema_version != 2) {
+        throw std::invalid_argument("Unsupported request schema_version (expected 2)");
+    }
+
     const auto& ja = j.at("architecture");
     auto& a = req.architecture;
+    a.schema_version = ja.value("schema_version", 2);
+    if (a.schema_version != 2) {
+        throw std::invalid_argument("Unsupported architecture schema_version (expected 2)");
+    }
     a.topology = ja.value("topology", "shared_bus");
     a.tlm_mode = ja.value("tlm_mode", "TLM_AT");
     a.bus_width_bits = ja.value("bus_width_bits", 128);
@@ -52,8 +61,12 @@ SimulationRequest parse_simulation_request(const nlohmann::json& j) {
         a.bridge.local_freq_mhz = jb.value("local_freq_mhz", 400.0);
         a.bridge.cdc_sync_cycles = jb.value("cdc_sync_cycles", 2);
         a.bridge.store_and_forward = jb.value("store_and_forward", true);
+        a.bridge.fifo_depth = jb.value("fifo_depth", 8);
         if (jb.contains("local_masters")) {
             a.bridge.local_masters = jb.at("local_masters").get<std::vector<std::string>>();
+        }
+        if (jb.contains("local_slaves")) {
+            a.bridge.local_slaves = jb.at("local_slaves").get<std::vector<std::string>>();
         }
     }
 
@@ -66,6 +79,7 @@ SimulationRequest parse_simulation_request(const nlohmann::json& j) {
         m.qos = jm.value("qos", 4);
         m.tdma_slot_cycles = jm.value("tdma_slot_cycles", 8);
         m.max_outstanding = jm.value("max_outstanding", 4);
+        m.prefetch_depth = jm.value("prefetch_depth", 0);
         if (jm.contains("cim_macro") && jm.at("cim_macro").is_object()) {
             const auto& jc = jm.at("cim_macro");
             m.cim_macro.array_rows = jc.value("array_rows", 256);
@@ -93,6 +107,9 @@ SimulationRequest parse_simulation_request(const nlohmann::json& j) {
         s.t_rp_ns = js.value("t_rp_ns", 14.0);
         s.t_rcd_ns = js.value("t_rcd_ns", 14.0);
         s.t_cas_ns = js.value("t_cas_ns", 14.0);
+        s.port_width_bits = js.value("port_width_bits", 128);
+        s.mem_freq_mhz = js.value("mem_freq_mhz", 1000.0);
+        s.num_ports = js.value("num_ports", 1);
         a.slaves.push_back(std::move(s));
     }
 
@@ -143,6 +160,7 @@ SimulationRequest parse_simulation_request(const nlohmann::json& j) {
 nlohmann::json serialize_simulation_request(const SimulationRequest& req) {
     const auto& a = req.architecture;
     nlohmann::json ja = {
+        {"schema_version", a.schema_version},
         {"topology", a.topology},
         {"tlm_mode", a.tlm_mode},
         {"bus_width_bits", a.bus_width_bits},
@@ -162,7 +180,9 @@ nlohmann::json serialize_simulation_request(const SimulationRequest& req) {
              {"local_freq_mhz", a.bridge.local_freq_mhz},
              {"cdc_sync_cycles", a.bridge.cdc_sync_cycles},
              {"store_and_forward", a.bridge.store_and_forward},
+             {"fifo_depth", a.bridge.fifo_depth},
              {"local_masters", a.bridge.local_masters},
+             {"local_slaves", a.bridge.local_slaves},
          }},
         {"masters", nlohmann::json::array()},
         {"slaves", nlohmann::json::array()},
@@ -176,6 +196,7 @@ nlohmann::json serialize_simulation_request(const SimulationRequest& req) {
             {"qos", m.qos},
             {"tdma_slot_cycles", m.tdma_slot_cycles},
             {"max_outstanding", m.max_outstanding},
+            {"prefetch_depth", m.prefetch_depth},
             {"cim_macro",
              {
                  {"array_rows", m.cim_macro.array_rows},
@@ -202,6 +223,9 @@ nlohmann::json serialize_simulation_request(const SimulationRequest& req) {
             {"t_rp_ns", s.t_rp_ns},
             {"t_rcd_ns", s.t_rcd_ns},
             {"t_cas_ns", s.t_cas_ns},
+            {"port_width_bits", s.port_width_bits},
+            {"mem_freq_mhz", s.mem_freq_mhz},
+            {"num_ports", s.num_ports},
         });
     }
 
@@ -225,6 +249,7 @@ nlohmann::json serialize_simulation_request(const SimulationRequest& req) {
     }
 
     return nlohmann::json{
+        {"schema_version", req.schema_version},
         {"architecture", std::move(ja)},
         {"workload", {{"name", req.workload.name}, {"tasks", std::move(jtasks)}}},
         {"mapping",

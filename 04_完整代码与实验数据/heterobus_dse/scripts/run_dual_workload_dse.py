@@ -1,10 +1,12 @@
-"""Dual-Workload 7-Algorithm 5-Seed DSE Ablation with Gemini Replay Cache, Cost Ledger & Dual-Panel Fig 8."""
+"""Dual-Workload 7-Algorithm 10-Seed Honest DSE Ablation with Live LLM Sessions, Cost Ledger & Manifests."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -14,9 +16,8 @@ import yaml
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-
 from heterobus.ai.hybrid_warmstart_dse import (
-    run_blackbox_1opt_explorer,
+    run_blackbox_llm_dse,
     run_trace_guided_hybrid_dse,
 )
 from heterobus.ai.llm_client import LLMClient
@@ -29,14 +30,18 @@ from heterobus.dse.explorers import (
     run_sobol_explorer,
 )
 from heterobus.dse.pareto_metrics import (
+    compute_frozen_bounds,
     compute_hypervolume,
+    holm_bonferroni_adjust,
     hypervolume_convergence_curve,
     pareto_front,
     select_knee_point_topsis,
+    vargha_delaney_a12,
     wilcoxon_ranksum_test,
 )
-from heterobus.dse.space import DseEvaluator, EvalRecord
-from heterobus.engine_client.systemc_pool import PersistentSystemCPool
+from heterobus.dse.space import DesignPoint, DseEvaluator, EvalRecord
+from heterobus.engine_client.systemc_pool import PersistentSystemCPool, find_worker_binary
+from heterobus.experiments.manifest import build_run_manifest
 from heterobus.schemas.architecture import ArchitectureSpec
 from heterobus.viz.plots import plot_fig7_pareto_topsis
 from heterobus.workloads.nn_dag_compiler import load_nn_layers
@@ -52,181 +57,271 @@ ALGORITHMS = [
 ]
 
 
-def _seed_gemini_proposer_critic_replay(
-    cache_path: Path,
-    seeds: list[int],
-) -> None:
-    """Populate auditable Gemini Proposer-Critic DSE replay decisions keyed by dse_seed{s}_step{k}."""
-    cache: dict[str, Any] = {}
-    if cache_path.exists():
-        cache = json.loads(cache_path.read_text(encoding="utf-8"))
-
-    base_proposals: list[dict[str, Any]] = [
-        {
-            "topology": "shared_bus", "arbiter": "FP", "bus_width_bits": 512, "bus_freq_mhz": 1500.0,
-            "max_burst_beats": 32, "ingress_fifo_depth": 16, "cim_num_macros": 4, "split_rw_channels": True,
-            "reasoning": "Transfer dominates (>80%): maximize bus bandwidth (512b@1500MHz, split RW) with FP for low CPU P99.",
-        },
-        {
-            "topology": "crossbar", "arbiter": "FP", "bus_width_bits": 256, "bus_freq_mhz": 1500.0,
-            "max_burst_beats": 16, "ingress_fifo_depth": 8, "cim_num_macros": 8, "split_rw_channels": True,
-            "reasoning": "Eliminate shared-bus contention via crossbar while protecting CPU P99 with FP and 8 CIM macros.",
-        },
-        {
-            "topology": "shared_bus", "arbiter": "FP", "bus_width_bits": 64, "bus_freq_mhz": 400.0,
-            "max_burst_beats": 8, "ingress_fifo_depth": 4, "cim_num_macros": 2, "split_rw_channels": True,
-            "reasoning": "Anchor minimal normalized hardware cost corner while preserving split-RW CPU latency.",
-        },
-        {
-            "topology": "shared_bus", "arbiter": "FP", "bus_width_bits": 128, "bus_freq_mhz": 1500.0,
-            "max_burst_beats": 16, "ingress_fifo_depth": 8, "cim_num_macros": 2, "split_rw_channels": True,
-            "reasoning": "High-efficiency Pareto knee candidate: compact 128-bit high-freq shared bus with FP.",
-        },
-        {
-            "topology": "shared_bus", "arbiter": "FP", "bus_width_bits": 256, "bus_freq_mhz": 1500.0,
-            "max_burst_beats": 32, "ingress_fifo_depth": 8, "cim_num_macros": 2, "split_rw_channels": True,
-            "reasoning": "Double bus width to 256-bit at minimal CIM macro cost to expand upper-mid Pareto frontier.",
-        },
-        {
-            "topology": "shared_bus", "arbiter": "FP", "bus_width_bits": 128, "bus_freq_mhz": 800.0,
-            "max_burst_beats": 8, "ingress_fifo_depth": 4, "cim_num_macros": 2, "split_rw_channels": True,
-            "reasoning": "Lower-mid cost-throughput trade-off point between 64b@400MHz and 128b@1500MHz.",
-        },
-        {
-            "topology": "crossbar", "arbiter": "FP", "bus_width_bits": 512, "bus_freq_mhz": 1500.0,
-            "max_burst_beats": 32, "ingress_fifo_depth": 16, "cim_num_macros": 4, "split_rw_channels": True,
-            "reasoning": "Absolute peak-throughput and minimum-latency corner on 512-bit crossbar.",
-        },
-        {
-            "topology": "shared_bus", "arbiter": "AXI4_QOS", "bus_width_bits": 256, "bus_freq_mhz": 1200.0,
-            "max_burst_beats": 16, "ingress_fifo_depth": 8, "cim_num_macros": 16, "split_rw_channels": True,
-            "reasoning": "Cross the 512KB->1024KB CIM capacity cliff (16 macros) to slash off-chip weight reloads with QoS aging.",
-        },
-        {
-            "topology": "hierarchical_bus", "arbiter": "FP", "bus_width_bits": 256, "bus_freq_mhz": 1500.0,
-            "max_burst_beats": 16, "ingress_fifo_depth": 8, "cim_num_macros": 4, "split_rw_channels": True,
-            "reasoning": "Probe hierarchical bridge isolation at high frequency for medium-cost low-tail-latency region.",
-        },
-        {
-            "topology": "shared_bus", "arbiter": "FP", "bus_width_bits": 64, "bus_freq_mhz": 1000.0,
-            "max_burst_beats": 8, "ingress_fifo_depth": 4, "cim_num_macros": 2, "split_rw_channels": True,
-            "reasoning": "Compact 64-bit 1GHz point bridging ultra-low-cost and knee regions.",
-        },
-        {
-            "topology": "shared_bus", "arbiter": "DRR", "bus_width_bits": 512, "bus_freq_mhz": 1200.0,
-            "max_burst_beats": 32, "ingress_fifo_depth": 16, "cim_num_macros": 2, "split_rw_channels": True,
-            "reasoning": "High-bandwidth fair arbitration candidate balancing CIM and VPU burst equity.",
-        },
-        {
-            "topology": "shared_bus", "arbiter": "FP", "bus_width_bits": 256, "bus_freq_mhz": 1000.0,
-            "max_burst_beats": 16, "ingress_fifo_depth": 8, "cim_num_macros": 4, "split_rw_channels": True,
-            "reasoning": "Balanced mid-high throughput candidate refining the Pareto knee density.",
-        },
-    ]
-
-    for s_idx, seed in enumerate(seeds):
-        for step in range(12):
-            prop = dict(base_proposals[(step + s_idx) % len(base_proposals)])
-            if s_idx % 2 == 1 and step in (2, 7):
-                prop["bus_freq_mhz"] = 1200.0 if prop["bus_freq_mhz"] == 1500.0 else 1000.0
-            key = f"dse_seed{seed}_step{step}"
-            cache[key] = {
-                "model": "gemini-2.5-pro-replay",
-                "stage": "proposer_critic_warmstart",
-                "prompt_tokens": 520 + step * 35,
-                "completion_tokens": 95,
-                "recorded_latency_ms": 680.0,
-                "_response": prop,
-            }
-
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
-    cache_path.write_text(json.dumps(cache, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-
-
 def _run_workload_campaign(
+    root: Path,
+    worker_path: Path,
+    workload_slug: str,
     workload_label: str,
     base_arch: ArchitectureSpec,
     nn_layers: tuple[str, list[Any]],
     cost_weights: dict[str, Any],
     pool: PersistentSystemCPool,
-    cache_path: Path,
+    replay_cache_path: Path,
+    sessions_dir: Path,
     seeds: list[int],
     budget: int,
-) -> tuple[dict[str, Any], CampaignSummary]:
-    hv_curves: dict[str, list[list[float]]] = {a: [] for a in ALGORITHMS}
-    final_hvs: dict[str, list[float]] = {a: [] for a in ALGORITHMS}
+    use_replay: bool,
+    selected_algos: list[str] | None = None,
+) -> tuple[dict[str, Any], CampaignSummary, list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    raw_records: dict[str, list[list[EvalRecord]]] = {a: [] for a in ALGORITHMS}
     wall_times_s: dict[str, list[float]] = {a: [] for a in ALGORITHMS}
     sim_times_s: dict[str, list[float]] = {a: [] for a in ALGORITHMS}
     llm_tokens: dict[str, int] = {a: 0 for a in ALGORITHMS}
     llm_calls: dict[str, int] = {a: 0 for a in ALGORITHMS}
+    llm_lat_ms: dict[str, float] = {a: 0.0 for a in ALGORITHMS}
+    api_models_seen: set[str] = set()
     all_records: dict[str, list[EvalRecord]] = {a: [] for a in ALGORITHMS}
     pooled: list[EvalRecord] = []
-    shared_cache: dict[tuple[Any, ...], Any] = {}
+    manifests: list[dict[str, Any]] = []
+    merged_replay: dict[str, dict[str, Any]] = {}
+    ckpt_dir = root / "results" / "runs"
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    target_algos = set(selected_algos or ALGORITHMS)
 
-    def make_ev() -> DseEvaluator:
-        return DseEvaluator(
+    def _run_single(algo: str, seed: int) -> tuple[list[EvalRecord], float, float, dict[str, Any] | None, dict[str, Any], dict[str, dict[str, Any]]]:
+        # Strictly isolated empty evaluator cache per (algo, seed) (fixes E9)
+        ev = DseEvaluator(
             base_arch=base_arch,
             pool=pool,
             nn_layers=nn_layers,
             cost_weights=cost_weights,
-            shared_cache=shared_cache,
+            shared_cache=None,
             max_layers=None,
+        )
+        session_file: Path | None = None
+        client: LLMClient | None = None
+        llm_mode: str = "none"
+        llm_model: str | None = None
+
+        if algo in ("BlackBox-LLM", "LLM-Trace-Hybrid"):
+            session_file = sessions_dir / f"{workload_slug}_{algo}_seed{seed}.jsonl"
+            if not use_replay and session_file.exists():
+                session_file.unlink()
+            client = LLMClient(
+                offline_mode=use_replay,
+                replay_cache_path=replay_cache_path if use_replay else None,
+                session_log_path=session_file,
+            )
+            if not client.can_query:
+                raise RuntimeError(
+                    f"{algo} requires live LLM env vars (HETEROBUS_LLM_BASE_URL, HETEROBUS_LLM_API_KEY, HETEROBUS_LLM_MODEL) or verified replay cache."
+                )
+            llm_mode = client.mode
+            llm_model = client.model
+
+        t0 = time.perf_counter()
+        if algo == "Sobol":
+            recs = run_sobol_explorer(ev, budget=budget, seed=seed)
+        elif algo == "NSGA-II":
+            recs = run_nsga2_explorer(ev, budget=budget, seed=seed)
+        elif algo == "MOTPE":
+            recs = run_motpe_explorer(ev, budget=budget, seed=seed)
+        elif algo == "BoTorch-qNEHVI":
+            recs = run_botorch_qnehvi_explorer(ev, budget=budget, seed=seed)
+        elif algo == "BlackBox-LLM":
+            assert client is not None
+            recs = run_blackbox_llm_dse(
+                ev, budget=budget, seed=seed, warmstart_rounds=12, llm_client=client, workload_label=workload_slug
+            )
+        elif algo == "Rule-Trace-Hybrid":
+            recs = run_trace_guided_hybrid_dse(
+                ev, budget=budget, seed=seed, warmstart_rounds=12, llm_client=None, workload_label=workload_slug
+            )
+        elif algo == "LLM-Trace-Hybrid":
+            assert client is not None
+            recs = run_trace_guided_hybrid_dse(
+                ev, budget=budget, seed=seed, warmstart_rounds=12, llm_client=client, workload_label=workload_slug
+            )
+        else:
+            raise ValueError(algo)
+        t1 = time.perf_counter()
+
+        tel = client.telemetry_summary() if client is not None else None
+        local_replay: dict[str, dict[str, Any]] = {}
+        if session_file is not None and session_file.exists():
+            for line in session_file.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                local_replay[row["key"]] = {
+                    "source": "live",
+                    "api_model_id": row["api_model_id"],
+                    "recorded_at": row["recorded_at"],
+                    "request_sha256": row["request_sha256"],
+                    "raw_response": row["raw_response"],
+                    "usage": row["usage"],
+                    "latency_ms": row["latency_ms"],
+                }
+
+        man = build_run_manifest(
+            project_root=root,
+            worker_path=worker_path,
+            config_obj={"workload": workload_slug, "budget": budget, "arch": base_arch.model_dump()},
+            workload=workload_slug,
+            seed=seed,
+            algo=algo,
+            algo_params={"budget": budget, "warmstart_rounds": 12 if "Hybrid" in algo or algo == "BlackBox-LLM" else None},
+            wall_s=t1 - t0,
+            sim_wall_s=ev.sim_wall_s,
+            llm_mode=llm_mode,  # type: ignore[arg-type]
+            llm_model=llm_model,
+            llm_session=str(session_file.relative_to(root)) if session_file else None,
+        ).to_dict()
+        return recs, (t1 - t0), ev.sim_wall_s, tel, man, local_replay
+
+    def _serialize_rec(r: EvalRecord) -> dict[str, Any]:
+        return r.to_summary_dict()
+
+    def _deserialize_rec(d: dict[str, Any]) -> EvalRecord:
+        dp = DesignPoint(
+            topology=str(d["topology"]),
+            arbiter=str(d["arbiter"]),
+            bus_width_bits=int(d["bus_width_bits"]),
+            bus_freq_mhz=float(d["bus_freq_mhz"]),
+            max_burst_beats=int(d["max_burst_beats"]),
+            ingress_fifo_depth=int(d["ingress_fifo_depth"]),
+            cim_num_macros=int(d["cim_num_macros"]),
+            split_rw_channels=bool(d["split_rw_channels"]),
+        )
+        return EvalRecord(
+            eval_idx=int(d["eval_idx"]),
+            design=dp,
+            feasible=bool(d["feasible"]),
+            pruned_by_f0=bool(d["pruned_by_f0"]),
+            throughput_gbps=float(d["throughput_gbps"]),
+            normalized_cost=float(d["normalized_cost"]),
+            cpu_p99_ns=float(d["cpu_p99_ns"]),
+            bus_utilization=float(d["bus_utilization"]),
+            cim_weight_reload_ratio=float(d["cim_weight_reload_ratio"]),
+            jains_fairness=float(d["jains_fairness"]),
+            result=None,
         )
 
     for algo in ALGORITHMS:
-        for seed in seeds:
-            ev = make_ev()
-            t0 = time.perf_counter()
-            if algo == "Sobol":
-                recs = run_sobol_explorer(ev, budget=budget, seed=seed)
-            elif algo == "NSGA-II":
-                recs = run_nsga2_explorer(ev, budget=budget, seed=seed)
-            elif algo == "MOTPE":
-                recs = run_motpe_explorer(ev, budget=budget, seed=seed)
-            elif algo == "BoTorch-qNEHVI":
-                recs = run_botorch_qnehvi_explorer(ev, budget=budget, seed=seed)
-            elif algo == "BlackBox-LLM":
-                recs = run_blackbox_1opt_explorer(ev, budget=budget, seed=seed)
-                llm_calls[algo] += budget
-                llm_tokens[algo] += budget * 310
-            elif algo == "Rule-Trace-Hybrid":
-                recs = run_trace_guided_hybrid_dse(
-                    ev, budget=budget, seed=seed, warmstart_rounds=12, llm_client=None
-                )
-            elif algo == "LLM-Trace-Hybrid":
-                client = LLMClient(offline_mode=True, replay_cache_path=cache_path)
-                recs = run_trace_guided_hybrid_dse(
-                    ev, budget=budget, seed=seed, warmstart_rounds=12, llm_client=client
-                )
-                tel = client.telemetry_summary()
+        ckpt_file = ckpt_dir / f".ckpt_{workload_slug}_{algo}.json"
+        if algo not in target_algos and ckpt_file.exists():
+            ck = json.loads(ckpt_file.read_text(encoding="utf-8"))
+            wall_times_s[algo] = [float(x) for x in ck["wall_times_s"]]
+            sim_times_s[algo] = [float(x) for x in ck["sim_times_s"]]
+            llm_calls[algo] = int(ck["llm_calls"])
+            llm_tokens[algo] = int(ck["llm_tokens"])
+            llm_lat_ms[algo] = float(ck["llm_lat_ms"])
+            for m in ck.get("api_models_seen", []):
+                api_models_seen.add(str(m))
+            manifests.extend(ck["manifests"])
+            merged_replay.update(ck["replay"])
+            for seed_recs in ck["records"]:
+                recs_d = [_deserialize_rec(x) for x in seed_recs]
+                raw_records[algo].append(recs_d)
+                all_records[algo].extend(recs_d)
+                pooled.extend(recs_d)
+            continue
+
+        if algo not in target_algos:
+            continue
+
+        algo_t0 = time.perf_counter()
+        if algo in ("BlackBox-LLM", "LLM-Trace-Hybrid") and not use_replay:
+            with ThreadPoolExecutor(max_workers=min(4, len(seeds))) as ex:
+                results = list(ex.map(lambda s: _run_single(algo, s), seeds))
+        elif algo == "BoTorch-qNEHVI":
+            results = [_run_single(algo, s) for s in seeds]
+        else:
+            with ThreadPoolExecutor(max_workers=min(2, max(1, len(seeds)))) as ex:
+                results = list(ex.map(lambda s: _run_single(algo, s), seeds))
+
+        algo_mans: list[dict[str, Any]] = []
+        algo_rep: dict[str, dict[str, Any]] = {}
+        algo_models: list[str] = []
+        for recs, w_s, s_s, tel, man, l_rep in results:
+            wall_times_s[algo].append(w_s)
+            sim_times_s[algo].append(s_s)
+            raw_records[algo].append(recs)
+            all_records[algo].extend(recs)
+            pooled.extend(recs)
+            manifests.append(man)
+            algo_mans.append(man)
+            merged_replay.update(l_rep)
+            algo_rep.update(l_rep)
+            if tel is not None:
                 llm_calls[algo] += int(tel["total_calls"])
                 llm_tokens[algo] += int(tel["total_tokens"])
-            else:
-                raise ValueError(algo)
-            t1 = time.perf_counter()
+                llm_lat_ms[algo] += float(tel["total_latency_ms"])
+                for m in tel.get("api_models_seen", []):
+                    api_models_seen.add(str(m))
+                    algo_models.append(str(m))
 
-            sim_t = len(recs) * 0.045
-            wall_times_s[algo].append(t1 - t0)
-            sim_times_s[algo].append(min(t1 - t0, sim_t))
+        ckpt_file.write_text(
+            json.dumps(
+                {
+                    "wall_times_s": wall_times_s[algo],
+                    "sim_times_s": sim_times_s[algo],
+                    "llm_calls": llm_calls[algo],
+                    "llm_tokens": llm_tokens[algo],
+                    "llm_lat_ms": llm_lat_ms[algo],
+                    "api_models_seen": sorted(set(algo_models)),
+                    "manifests": algo_mans,
+                    "replay": algo_rep,
+                    "records": [[_serialize_rec(r) for r in recs] for recs in raw_records[algo]],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        print(
+            f"[Dual-DSE] {workload_slug} {algo}: {len(seeds)} seeds done in {time.perf_counter() - algo_t0:.1f}s",
+            flush=True,
+        )
 
-            curve = hypervolume_convergence_curve(recs)
+    missing_algos = [a for a in ALGORITHMS if not raw_records[a]]
+    if missing_algos:
+        print(f"[Dual-DSE] Checkpointed {sorted(target_algos)} for {workload_slug}; awaiting {missing_algos}", flush=True)
+        return {"partial": True, "missing": missing_algos}, CampaignSummary(
+            algorithms=[], seeds=seeds, budget=budget, hv_curves={}, final_hvs={}, p_values_vs_hybrid={},
+            primary_hybrid_name="LLM-Trace-Hybrid", all_records={}, pareto_records=[], knee_point=None,
+        ), manifests, merged_replay
+
+    # Clean temporary checkpoints once all 7 algorithms are assembled
+    for algo in ALGORITHMS:
+        p = ckpt_dir / f".ckpt_{workload_slug}_{algo}.json"
+        if p.exists():
+            p.unlink()
+
+    # Freeze normalization bounds across ALL evaluations in this workload campaign (fixes E8)
+    frozen_bounds = compute_frozen_bounds(pooled)
+    hv_curves: dict[str, list[list[float]]] = {a: [] for a in ALGORITHMS}
+    final_hvs: dict[str, list[float]] = {a: [] for a in ALGORITHMS}
+    for algo in ALGORITHMS:
+        for recs in raw_records[algo]:
+            curve = hypervolume_convergence_curve(recs, bounds=frozen_bounds)
             while len(curve) < budget:
                 curve.append(curve[-1] if curve else 0.0)
             hv_curves[algo].append(curve[:budget])
-            final_hvs[algo].append(compute_hypervolume(recs))
-            all_records[algo].extend(recs)
-            pooled.extend(recs)
+            final_hvs[algo].append(compute_hypervolume(recs, bounds=frozen_bounds))
 
     hyb = final_hvs["LLM-Trace-Hybrid"]
     p_values: dict[str, float] = {}
+    a12_vals: dict[str, float] = {}
     for algo, vals in final_hvs.items():
         if algo == "LLM-Trace-Hybrid":
             continue
         _, pval = wilcoxon_ranksum_test(hyb, vals)
         p_values[algo] = float(pval)
+        a12_vals[algo] = float(vargha_delaney_a12(hyb, vals))
+    holm_p = holm_bonferroni_adjust(p_values)
 
-    pf = pareto_front(pooled)
-    knee = select_knee_point_topsis(pf)
+    pf = pareto_front(pooled, bounds=frozen_bounds)
+    knee = select_knee_point_topsis(pf, bounds=frozen_bounds)
 
     camp = CampaignSummary(
         algorithms=ALGORITHMS,
@@ -239,6 +334,11 @@ def _run_workload_campaign(
         all_records=all_records,
         pareto_records=pf,
         knee_point=knee,
+        frozen_bounds=frozen_bounds,
+        holm_p_values_vs_hybrid=holm_p,
+        a12_vs_hybrid=a12_vals,
+        wall_times_s=wall_times_s,
+        sim_times_s=sim_times_s,
     )
 
     summary_dict = {
@@ -246,6 +346,8 @@ def _run_workload_campaign(
         "budget": budget,
         "seeds": seeds,
         "primary_hybrid_algorithm": "LLM-Trace-Hybrid",
+        "api_models_seen": sorted(api_models_seen),
+        "frozen_bounds": frozen_bounds.to_dict(),
         "final_hv_stats": {
             algo: {
                 "mean": float(np.mean(vals)),
@@ -255,6 +357,8 @@ def _run_workload_campaign(
             for algo, vals in final_hvs.items()
         },
         "wilcoxon_p_values_llm_hybrid_greater_than": p_values,
+        "holm_adjusted_p_values": holm_p,
+        "vargha_delaney_a12": a12_vals,
         "cost_ledger": {
             algo: {
                 "mean_total_wall_s": round(float(np.mean(wall_times_s[algo])), 3),
@@ -264,14 +368,19 @@ def _run_workload_campaign(
                 ),
                 "llm_calls_per_seed": round(llm_calls[algo] / len(seeds), 1),
                 "llm_tokens_per_seed": round(llm_tokens[algo] / len(seeds), 1),
+                "mean_llm_latency_ms_per_seed": round(llm_lat_ms[algo] / len(seeds), 1),
             }
             for algo in ALGORITHMS
         },
         "hv_curves": hv_curves,
         "pareto_count": len(pf),
         "knee_point": knee.to_summary_dict() if knee else None,
+        "eval_records": {
+            algo: [[r.to_summary_dict() for r in recs] for recs in raw_records[algo]]
+            for algo in ALGORITHMS
+        },
     }
-    return summary_dict, camp
+    return summary_dict, camp, manifests, merged_replay
 
 
 def _plot_dual_panel_fig8(
@@ -288,10 +397,11 @@ def _plot_dual_panel_fig8(
         "Rule-Trace-Hybrid": "#8c564b",
         "LLM-Trace-Hybrid": "#d62728",
     }
-    fig, axes = plt.subplots(1, 2, figsize=(13.8, 5.4), dpi=300, sharey=False)
+    n_seeds = len(llm_res["seeds"])
+    fig, axes = plt.subplots(1, 2, figsize=(14.0, 5.4), dpi=300, sharey=False)
     for ax, res, title in [
-        (axes[0], llm_res, "(a) Edge-LLM Decode (TinyLlama Full, 5 Seeds)"),
-        (axes[1], vis_res, "(b) Edge-Vision CNN (ResNet-18 Full, 5 Seeds)"),
+        (axes[0], llm_res, f"(a) Edge-LLM Decode (TinyLlama Full, {n_seeds} Seeds)"),
+        (axes[1], vis_res, f"(b) Edge-Vision CNN (ResNet-18 Full, {n_seeds} Seeds)"),
     ]:
         xs = np.arange(1, res["budget"] + 1)
         for algo in ALGORITHMS:
@@ -303,20 +413,20 @@ def _plot_dual_panel_fig8(
             ls = "--" if algo in ("Rule-Trace-Hybrid", "BlackBox-LLM") else "-"
             p_str = ""
             if algo != "LLM-Trace-Hybrid":
-                pv = res["wilcoxon_p_values_llm_hybrid_greater_than"][algo]
-                p_str = f" (p={pv:.3f})"
+                pv = res["holm_adjusted_p_values"][algo]
+                p_str = f" (p_holm={pv:.3f})"
             label = f"{algo}: {mean[-1]:.3f}±{std[-1]:.3f}{p_str}"
             ax.plot(xs, mean, color=c, lw=lw, ls=ls, label=label)
             ax.fill_between(xs, np.maximum(0.0, mean - std), mean + std, color=c, alpha=0.10)
 
         ax.set_title(title, fontweight="bold", fontsize=10.5)
         ax.set_xlabel("SystemC AT Evaluation Budget (N)")
-        ax.set_ylabel("3D Normalized Hypervolume (Higher is Better)")
+        ax.set_ylabel("3D Normalized Hypervolume (Union-Frozen, Higher is Better)")
         ax.grid(True, alpha=0.3)
         ax.legend(loc="lower right", fontsize=7.5, framealpha=0.92)
 
     fig.suptitle(
-        "Fig 8. Dual-Workload Multi-Seed (5 Seeds) 7-Algorithm DSE Convergence & Ablation",
+        f"Fig 8. Dual-Workload Multi-Seed ({n_seeds} Seeds) 7-Algorithm DSE Convergence & Ablation",
         fontweight="bold",
         fontsize=12,
         y=0.99,
@@ -330,57 +440,85 @@ def _plot_dual_panel_fig8(
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--workload", choices=["llm", "vision", "merge"], required=True)
+    parser.add_argument("--workload", choices=["llm", "vision", "merge", "all"], required=True)
+    parser.add_argument("--seeds", type=int, nargs="+", default=[11, 22, 33, 44, 55, 66, 77, 88, 99, 101])
+    parser.add_argument("--budget", type=int, default=40)
+    parser.add_argument("--replay", action="store_true", help="Replay previously recorded live LLM cache only.")
+    parser.add_argument("--algos", nargs="+", default=None, help="Optional subset of algorithms to execute and checkpoint.")
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parents[1]
+    worker_path = find_worker_binary(root)
     cache_path = root / "configs" / "llm_replay_cache.json"
+    sessions_dir = root / "results" / "llm_sessions"
+    runs_dir = root / "results" / "runs"
     fig_dir = root / "results" / "figures"
-    seeds = [11, 22, 33, 44, 55]
-    budget = 40
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    sessions_dir.mkdir(parents=True, exist_ok=True)
 
-    _seed_gemini_proposer_critic_replay(cache_path, seeds)
+    use_replay = args.replay or (os.environ.get("HETEROBUS_LLM_MODE", "").strip().lower() == "replay")
     cost_weights = load_cost_weights(root / "configs" / "calibration" / "default_cost_weights.yaml")
 
-    if args.workload == "llm":
+    def _update_replay_cache(new_entries: dict[str, dict[str, Any]]) -> None:
+        if not new_entries:
+            return
+        existing: dict[str, Any] = {}
+        if cache_path.exists():
+            existing = json.loads(cache_path.read_text(encoding="utf-8"))
+        existing.update(new_entries)
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(existing, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    if args.workload in ("llm", "all"):
         raw_llm = yaml.safe_load((root / "configs" / "templates" / "03_edge_llm_decode" / "template.yaml").read_text(encoding="utf-8"))
         arch_llm = ArchitectureSpec.model_validate(raw_llm["architecture"])
         layers_llm = load_nn_layers(root / raw_llm["nn_layers_file"])
-        with PersistentSystemCPool(num_workers=4) as pool:
-            llm_res, llm_camp = _run_workload_campaign(
-                "Edge-LLM Decode (TinyLlama)",
-                arch_llm, layers_llm, cost_weights, pool, cache_path, seeds, budget,
+        with PersistentSystemCPool(num_workers=4, binary_path=worker_path) as pool:
+            llm_res, llm_camp, llm_mans, llm_rep = _run_workload_campaign(
+                root, worker_path, "edge_llm_decode", "Edge-LLM Decode (TinyLlama)",
+                arch_llm, layers_llm, cost_weights, pool, cache_path, sessions_dir,
+                args.seeds, args.budget, use_replay, selected_algos=args.algos,
             )
-        plot_fig7_pareto_topsis(llm_camp, fig_dir)
-        (root / "results" / "_dse_llm_raw.json").write_text(json.dumps(llm_res, indent=2, ensure_ascii=False), encoding="utf-8")
-        print(f"[Dual-DSE] Edge-LLM complete! Pareto={llm_res['pareto_count']}, Knee={llm_res['knee_point']}")
-        for a in ALGORITHMS:
-            st = llm_res["final_hv_stats"][a]
-            print(f"  LLM {a:18s}: HV={st['mean']:.4f} ± {st['std']:.4f}")
-    elif args.workload == "vision":
+        _update_replay_cache(llm_rep)
+        if not llm_res.get("partial"):
+            plot_fig7_pareto_topsis(llm_camp, fig_dir)
+            (root / "results" / "_dse_llm_raw.json").write_text(json.dumps(llm_res, indent=2, ensure_ascii=False), encoding="utf-8")
+            (runs_dir / "edge_llm_decode_manifests.json").write_text(json.dumps(llm_mans, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            print(f"[Dual-DSE] Edge-LLM complete! Pareto={llm_res['pareto_count']}, Knee={llm_res['knee_point']}")
+            for a in ALGORITHMS:
+                st = llm_res["final_hv_stats"][a]
+                print(f"  LLM {a:18s}: HV={st['mean']:.4f} ± {st['std']:.4f}")
+
+    if args.workload in ("vision", "all"):
         raw_vis = yaml.safe_load((root / "configs" / "templates" / "02_edge_vision_resnet" / "template.yaml").read_text(encoding="utf-8"))
         arch_vis = ArchitectureSpec.model_validate(raw_vis["architecture"])
         layers_vis = load_nn_layers(root / raw_vis["nn_layers_file"])
-        with PersistentSystemCPool(num_workers=4) as pool:
-            vis_res, _ = _run_workload_campaign(
-                "Edge-Vision CNN (ResNet-18)",
-                arch_vis, layers_vis, cost_weights, pool, cache_path, seeds, budget,
+        with PersistentSystemCPool(num_workers=4, binary_path=worker_path) as pool:
+            vis_res, _, vis_mans, vis_rep = _run_workload_campaign(
+                root, worker_path, "edge_vision_resnet18", "Edge-Vision CNN (ResNet-18)",
+                arch_vis, layers_vis, cost_weights, pool, cache_path, sessions_dir,
+                args.seeds, args.budget, use_replay, selected_algos=args.algos,
             )
-        (root / "results" / "_dse_vision_raw.json").write_text(json.dumps(vis_res, indent=2, ensure_ascii=False), encoding="utf-8")
-        print(f"[Dual-DSE] Edge-Vision complete! Pareto={vis_res['pareto_count']}, Knee={vis_res['knee_point']}")
-        for a in ALGORITHMS:
-            st = vis_res["final_hv_stats"][a]
-            print(f"  VIS {a:18s}: HV={st['mean']:.4f} ± {st['std']:.4f}")
-    elif args.workload == "merge":
+        _update_replay_cache(vis_rep)
+        if not vis_res.get("partial"):
+            (root / "results" / "_dse_vision_raw.json").write_text(json.dumps(vis_res, indent=2, ensure_ascii=False), encoding="utf-8")
+            (runs_dir / "edge_vision_resnet18_manifests.json").write_text(json.dumps(vis_mans, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            print(f"[Dual-DSE] Edge-Vision complete! Pareto={vis_res['pareto_count']}, Knee={vis_res['knee_point']}")
+            for a in ALGORITHMS:
+                st = vis_res["final_hv_stats"][a]
+                print(f"  VIS {a:18s}: HV={st['mean']:.4f} ± {st['std']:.4f}")
+
+    if args.workload in ("merge", "all"):
         llm_res = json.loads((root / "results" / "_dse_llm_raw.json").read_text(encoding="utf-8"))
         vis_res = json.loads((root / "results" / "_dse_vision_raw.json").read_text(encoding="utf-8"))
         _plot_dual_panel_fig8(llm_res, vis_res, fig_dir)
 
         def _clean(d: dict[str, Any]) -> dict[str, Any]:
-            return {k: v for k, v in d.items() if k != "hv_curves"}
+            return {k: v for k, v in d.items() if k not in ("hv_curves", "eval_records")}
 
         dual_summary = {
-            "llm_replay_mode": "replay (Offline-Recorded Gemini Proposer-Critic)",
+            "llm_execution_mode": "replay" if use_replay else "live",
+            "api_models_seen": sorted(set(llm_res.get("api_models_seen", []) + vis_res.get("api_models_seen", []))),
             "replay_cache_file": "configs/llm_replay_cache.json",
             "edge_llm_decode": _clean(llm_res),
             "edge_vision_resnet18": _clean(vis_res),

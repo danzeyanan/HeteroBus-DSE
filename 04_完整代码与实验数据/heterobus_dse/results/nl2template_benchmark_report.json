@@ -1,433 +1,932 @@
 {
-  "benchmark_name": "NL2Template-20-Adversarial-Benchmark",
-  "llm_mode": "replay",
-  "llm_model": "gemini-2.5-pro-replay",
-  "total_cases": 20,
-  "pass_at_1_count": 11,
-  "pass_at_1_rate": 0.55,
-  "pass_at_3_count": 20,
-  "pass_at_3_rate": 1.0,
-  "avg_repair_rounds": 0.45,
+  "benchmark_name": "NL2Template-50-Stratified-Benchmark",
+  "benchmark_file": "configs/benchmarks/nl2template_50cases.yaml",
+  "llm_mode": "live",
+  "api_models_seen": [
+    "deepseek-flash"
+  ],
+  "total_cases": 50,
+  "pass_at_1_count": 39,
+  "pass_at_1_rate": 0.78,
+  "pass_at_3_count": 42,
+  "pass_at_3_rate": 0.84,
+  "failed_count": 8,
+  "avg_repair_rounds": 0.4,
   "category_breakdown": {
     "basic_compliant": {
-      "total": 6,
-      "pass_at_1": 6,
-      "pass_at_3": 6,
-      "repairs": 0
+      "total": 20,
+      "pass_at_1": 15,
+      "pass_at_3": 15,
+      "failed": 5,
+      "repairs": 10
     },
     "multi_constraint": {
-      "total": 6,
-      "pass_at_1": 5,
-      "pass_at_3": 6,
-      "repairs": 1
+      "total": 15,
+      "pass_at_1": 12,
+      "pass_at_3": 13,
+      "failed": 2,
+      "repairs": 5
     },
     "adversarial_invalid": {
-      "total": 8,
-      "pass_at_1": 0,
-      "pass_at_3": 8,
-      "repairs": 8
+      "total": 15,
+      "pass_at_1": 12,
+      "pass_at_3": 14,
+      "failed": 1,
+      "repairs": 5
     }
   },
   "telemetry": {
-    "mode": "replay",
-    "model": "gemini-replay-v2",
-    "total_calls": 29,
-    "total_prompt_tokens": 16866,
-    "total_completion_tokens": 18184,
-    "total_tokens": 35050,
-    "total_latency_ms": 19620.0
-  },
-  "featured_self_repair_trace": {
-    "case_id": "A03_overlapping_slave_addr",
-    "prompt": "Configure a 128-bit 1000MHz shared_bus where SRAM starts at 0x0 (64MB) and DRAM also starts at 0x01000000 (128MB) overlapping SRAM.",
-    "injected_fault": "overlapping_sram_dram_address_space",
-    "initial_invalid_slaves": [
-      {
-        "id": "SRAM",
-        "kind": "SimpleSRAM",
-        "base_addr": 0,
-        "size_bytes": 67108864,
-        "read_latency_ns": 10.0,
-        "write_latency_ns": 10.0,
-        "num_banks": 8,
-        "row_size_bytes": 4096,
-        "page_policy": "open_page",
-        "t_rp_ns": 14.0,
-        "t_rcd_ns": 14.0,
-        "t_cas_ns": 14.0
-      },
-      {
-        "id": "DRAM",
-        "kind": "BankedDRAM",
-        "base_addr": 16777216,
-        "size_bytes": 134217728,
-        "read_latency_ns": 10.0,
-        "write_latency_ns": 10.0,
-        "num_banks": 8,
-        "row_size_bytes": 4096,
-        "page_policy": "open_page",
-        "t_rp_ns": 14.0,
-        "t_rcd_ns": 14.0,
-        "t_cas_ns": 14.0
-      }
+    "mode": "live",
+    "api_models_seen": [
+      "deepseek-flash"
     ],
-    "repaired_valid_slaves": [
-      {
-        "id": "SRAM",
-        "kind": "SimpleSRAM",
-        "base_addr": 0,
-        "size_bytes": 33554432,
-        "read_latency_ns": 10.0,
-        "write_latency_ns": 10.0,
-        "num_banks": 8,
-        "row_size_bytes": 4096,
-        "page_policy": "open_page",
-        "t_rp_ns": 14.0,
-        "t_rcd_ns": 14.0,
-        "t_cas_ns": 14.0
-      },
-      {
-        "id": "DRAM",
-        "kind": "BankedDRAM",
-        "base_addr": 33554432,
-        "size_bytes": 134217728,
-        "read_latency_ns": 10.0,
-        "write_latency_ns": 10.0,
-        "num_banks": 8,
-        "row_size_bytes": 4096,
-        "page_policy": "open_page",
-        "t_rp_ns": 14.0,
-        "t_rcd_ns": 14.0,
-        "t_cas_ns": 14.0
-      }
-    ],
-    "repair_rounds": 1,
-    "guardrail_log": [
-      "Layer 0: Compiled via LLMClient (mode=replay).",
-      "Layer 1-2 repair #1: caught 1 Pydantic invariant errors.",
-      "Layer 1-2 repair #1: LLM self-repair response received.",
-      "Layer 1-2: Schema & connectivity invariants passed (attempt 2).",
-      "Layer 3: SystemC AT smoke test PASSED (49 bursts, 14.53 GB/s)."
-    ],
-    "smoke_sim_ok": true
+    "total_calls": 70,
+    "total_prompt_tokens": 62816,
+    "total_completion_tokens": 203874,
+    "total_tokens": 266690,
+    "total_latency_ms": 866067.16
   },
   "cases": [
     {
       "id": "B01_shared_vision",
       "category": "basic_compliant",
-      "injected_fault": "none",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
       "repair_rounds": 0,
       "smoke_sim_ok": true,
       "topology": "shared_bus",
       "arbiter": "RR",
       "bus_width_bits": 128,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
+        "Layer 0: Compiled via LLMClient (mode=live).",
         "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
-        "Layer 3: SystemC AT smoke test PASSED (97 bursts, 14.15 GB/s)."
+        "Layer 3: SystemC AT smoke test PASSED (32802 bursts, 6.34 GB/s)."
       ]
     },
     {
       "id": "B02_crossbar_llm",
       "category": "basic_compliant",
-      "injected_fault": "none",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
       "repair_rounds": 0,
       "smoke_sim_ok": true,
       "topology": "crossbar",
       "arbiter": "DRR",
       "bus_width_bits": 256,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
+        "Layer 0: Compiled via LLMClient (mode=live).",
         "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
-        "Layer 3: SystemC AT smoke test PASSED (81 bursts, 32.23 GB/s)."
+        "Layer 3: SystemC AT smoke test PASSED (2082 bursts, 26.88 GB/s)."
       ]
     },
     {
       "id": "B03_hier_realtime",
       "category": "basic_compliant",
-      "injected_fault": "none",
-      "repair_rounds": 0,
-      "smoke_sim_ok": true,
-      "topology": "hierarchical_bus",
-      "arbiter": "AXI4_QOS",
-      "bus_width_bits": 128,
+      "expected_violation": "none",
+      "source": "failed",
+      "validation_passed": false,
+      "repair_rounds": 2,
+      "smoke_sim_ok": false,
+      "topology": null,
+      "arbiter": null,
+      "bus_width_bits": null,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
-        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
-        "Layer 3: SystemC AT smoke test PASSED (49 bursts, 11.72 GB/s)."
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2 validation failure #1: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #1: LLM self-repair response received.",
+        "Layer 1-2 validation failure #2: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #2: LLM self-repair response received.",
+        "Layer 1-2 validation failure #3: caught 1 Pydantic invariant errors."
       ]
     },
     {
       "id": "B04_shared_tdma",
       "category": "basic_compliant",
-      "injected_fault": "none",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
       "repair_rounds": 0,
       "smoke_sim_ok": true,
       "topology": "shared_bus",
       "arbiter": "TDMA",
       "bus_width_bits": 64,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
+        "Layer 0: Compiled via LLMClient (mode=live).",
         "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
-        "Layer 3: SystemC AT smoke test PASSED (194 bursts, 4.58 GB/s)."
+        "Layer 3: SystemC AT smoke test PASSED (816 bursts, 1.20 GB/s)."
       ]
     },
     {
       "id": "B05_crossbar_fp",
       "category": "basic_compliant",
-      "injected_fault": "none",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
       "repair_rounds": 0,
       "smoke_sim_ok": true,
       "topology": "crossbar",
       "arbiter": "FP",
       "bus_width_bits": 512,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
+        "Layer 0: Compiled via LLMClient (mode=live).",
         "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
-        "Layer 3: SystemC AT smoke test PASSED (41 bursts, 65.86 GB/s)."
+        "Layer 3: SystemC AT smoke test PASSED (4148 bursts, 16.10 GB/s)."
       ]
     },
     {
       "id": "B06_hier_wrr",
       "category": "basic_compliant",
-      "injected_fault": "none",
-      "repair_rounds": 0,
-      "smoke_sim_ok": true,
-      "topology": "hierarchical_bus",
-      "arbiter": "RR",
-      "bus_width_bits": 128,
+      "expected_violation": "none",
+      "source": "failed",
+      "validation_passed": false,
+      "repair_rounds": 2,
+      "smoke_sim_ok": false,
+      "topology": null,
+      "arbiter": null,
+      "bus_width_bits": null,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
-        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
-        "Layer 3: SystemC AT smoke test PASSED (97 bursts, 14.05 GB/s)."
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2 validation failure #1: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #1: LLM self-repair response received.",
+        "Layer 1-2 validation failure #2: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #2: LLM self-repair response received.",
+        "Layer 1-2 validation failure #3: caught 1 Pydantic invariant errors."
       ]
     },
     {
-      "id": "M01_qos_dram_open",
-      "category": "multi_constraint",
-      "injected_fault": "none",
-      "repair_rounds": 0,
-      "smoke_sim_ok": true,
-      "topology": "crossbar",
-      "arbiter": "AXI4_QOS",
-      "bus_width_bits": 256,
-      "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
-        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
-        "Layer 3: SystemC AT smoke test PASSED (81 bursts, 32.23 GB/s)."
-      ]
-    },
-    {
-      "id": "M02_split_rw_drr",
-      "category": "multi_constraint",
-      "injected_fault": "none",
+      "id": "B07_narrow_sram_ctrl",
+      "category": "basic_compliant",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
       "repair_rounds": 0,
       "smoke_sim_ok": true,
       "topology": "shared_bus",
-      "arbiter": "DRR",
-      "bus_width_bits": 128,
+      "arbiter": "FP",
+      "bus_width_bits": 32,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
+        "Layer 0: Compiled via LLMClient (mode=live).",
         "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
-        "Layer 3: SystemC AT smoke test PASSED (97 bursts, 14.15 GB/s)."
+        "Layer 3: SystemC AT smoke test PASSED (128 bursts, 0.21 GB/s)."
       ]
     },
     {
-      "id": "M03_half_duplex_tdma",
-      "category": "multi_constraint",
-      "injected_fault": "none",
+      "id": "B08_xbar_drr_vision",
+      "category": "basic_compliant",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "crossbar",
+      "arbiter": "DRR",
+      "bus_width_bits": 128,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (18432 bursts, 8.78 GB/s)."
+      ]
+    },
+    {
+      "id": "B09_shared_qos_audio",
+      "category": "basic_compliant",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
       "repair_rounds": 0,
       "smoke_sim_ok": true,
       "topology": "shared_bus",
       "arbiter": "AXI4_QOS",
       "bus_width_bits": 64,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
+        "Layer 0: Compiled via LLMClient (mode=live).",
         "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
-        "Layer 3: SystemC AT smoke test PASSED (193 bursts, 5.00 GB/s)."
+        "Layer 3: SystemC AT smoke test PASSED (690 bursts, 0.13 GB/s)."
       ]
     },
     {
-      "id": "M04_high_out_llm",
-      "category": "multi_constraint",
-      "injected_fault": "none",
-      "repair_rounds": 1,
+      "id": "B10_hier_fp_robotics",
+      "category": "basic_compliant",
+      "expected_violation": "none",
+      "source": "failed",
+      "validation_passed": false,
+      "repair_rounds": 2,
+      "smoke_sim_ok": false,
+      "topology": null,
+      "arbiter": null,
+      "bus_width_bits": null,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2 validation failure #1: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #1: LLM self-repair response received.",
+        "Layer 1-2 validation failure #2: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #2: LLM self-repair response received.",
+        "Layer 1-2 validation failure #3: caught 1 Pydantic invariant errors."
+      ]
+    },
+    {
+      "id": "B11_shared_wrr_edge",
+      "category": "basic_compliant",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "shared_bus",
+      "arbiter": "WRR",
+      "bus_width_bits": 256,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (706 bursts, 11.79 GB/s)."
+      ]
+    },
+    {
+      "id": "B12_xbar_rr_llm",
+      "category": "basic_compliant",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "crossbar",
+      "arbiter": "RR",
+      "bus_width_bits": 256,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (522 bursts, 6.11 GB/s)."
+      ]
+    },
+    {
+      "id": "B13_shared_rr_minimal",
+      "category": "basic_compliant",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "shared_bus",
+      "arbiter": "RR",
+      "bus_width_bits": 64,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (8 bursts, 2.78 GB/s)."
+      ]
+    },
+    {
+      "id": "B14_hier_tdma_auto",
+      "category": "basic_compliant",
+      "expected_violation": "none",
+      "source": "failed",
+      "validation_passed": false,
+      "repair_rounds": 2,
+      "smoke_sim_ok": false,
+      "topology": null,
+      "arbiter": null,
+      "bus_width_bits": null,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2 validation failure #1: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #1: LLM self-repair response received.",
+        "Layer 1-2 validation failure #2: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #2: LLM self-repair response received.",
+        "Layer 1-2 validation failure #3: caught 1 Pydantic invariant errors."
+      ]
+    },
+    {
+      "id": "B15_xbar_qos_xr",
+      "category": "basic_compliant",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
       "smoke_sim_ok": true,
       "topology": "crossbar",
       "arbiter": "AXI4_QOS",
       "bus_width_bits": 512,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
-        "Layer 1-2 repair #1: caught 1 Pydantic invariant errors.",
-        "Layer 1-2 repair #1: LLM self-repair response received.",
-        "Layer 1-2: Schema & connectivity invariants passed (attempt 2).",
-        "Layer 3: SystemC AT smoke test PASSED (41 bursts, 65.86 GB/s)."
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (173 bursts, 20.55 GB/s)."
       ]
     },
     {
-      "id": "M05_low_power_hier",
-      "category": "multi_constraint",
-      "injected_fault": "none",
+      "id": "B16_shared_fp_iot",
+      "category": "basic_compliant",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
       "repair_rounds": 0,
       "smoke_sim_ok": true,
-      "topology": "hierarchical_bus",
-      "arbiter": "RR",
-      "bus_width_bits": 64,
+      "topology": "shared_bus",
+      "arbiter": "FP",
+      "bus_width_bits": 32,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
+        "Layer 0: Compiled via LLMClient (mode=live).",
         "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
-        "Layer 3: SystemC AT smoke test PASSED (776 bursts, 3.07 GB/s)."
+        "Layer 3: SystemC AT smoke test PASSED (352 bursts, 0.69 GB/s)."
       ]
     },
     {
-      "id": "M06_mixed_qos_burst",
+      "id": "B17_hier_drr_camera",
+      "category": "basic_compliant",
+      "expected_violation": "none",
+      "source": "failed",
+      "validation_passed": false,
+      "repair_rounds": 2,
+      "smoke_sim_ok": false,
+      "topology": null,
+      "arbiter": null,
+      "bus_width_bits": null,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2 validation failure #1: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #1: LLM self-repair response received.",
+        "Layer 1-2 validation failure #2: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #2: LLM self-repair response received.",
+        "Layer 1-2 validation failure #3: caught 1 Pydantic invariant errors."
+      ]
+    },
+    {
+      "id": "B18_xbar_wrr_wearable",
+      "category": "basic_compliant",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "crossbar",
+      "arbiter": "WRR",
+      "bus_width_bits": 64,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (1032 bursts, 8.03 GB/s)."
+      ]
+    },
+    {
+      "id": "B19_shared_drr_drone",
+      "category": "basic_compliant",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "shared_bus",
+      "arbiter": "DRR",
+      "bus_width_bits": 256,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (3968 bursts, 6.51 GB/s)."
+      ]
+    },
+    {
+      "id": "B20_xbar_tdma_industrial",
+      "category": "basic_compliant",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "crossbar",
+      "arbiter": "TDMA",
+      "bus_width_bits": 128,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (19248 bursts, 6.76 GB/s)."
+      ]
+    },
+    {
+      "id": "M01_qos_dram_open",
       "category": "multi_constraint",
-      "injected_fault": "none",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
       "repair_rounds": 0,
       "smoke_sim_ok": true,
       "topology": "crossbar",
       "arbiter": "AXI4_QOS",
       "bus_width_bits": 256,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
+        "Layer 0: Compiled via LLMClient (mode=live).",
         "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
-        "Layer 3: SystemC AT smoke test PASSED (41 bursts, 27.66 GB/s)."
+        "Layer 3: SystemC AT smoke test PASSED (2669 bursts, 14.05 GB/s)."
+      ]
+    },
+    {
+      "id": "M02_split_rw_drr",
+      "category": "multi_constraint",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "shared_bus",
+      "arbiter": "DRR",
+      "bus_width_bits": 128,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (468 bursts, 6.35 GB/s)."
+      ]
+    },
+    {
+      "id": "M03_half_duplex_tdma",
+      "category": "multi_constraint",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "shared_bus",
+      "arbiter": "TDMA",
+      "bus_width_bits": 64,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (1 bursts, 1.17 GB/s)."
+      ]
+    },
+    {
+      "id": "M04_high_out_llm",
+      "category": "multi_constraint",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "crossbar",
+      "arbiter": "AXI4_QOS",
+      "bus_width_bits": 512,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (94208 bursts, 40.73 GB/s)."
+      ]
+    },
+    {
+      "id": "M05_low_power_hier",
+      "category": "multi_constraint",
+      "expected_violation": "none",
+      "source": "failed",
+      "validation_passed": false,
+      "repair_rounds": 2,
+      "smoke_sim_ok": false,
+      "topology": null,
+      "arbiter": null,
+      "bus_width_bits": null,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2 validation failure #1: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #1: LLM self-repair response received.",
+        "Layer 1-2 validation failure #2: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #2: LLM self-repair response received.",
+        "Layer 1-2 validation failure #3: caught 1 Pydantic invariant errors."
+      ]
+    },
+    {
+      "id": "M06_mixed_qos_burst",
+      "category": "multi_constraint",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "crossbar",
+      "arbiter": "FP",
+      "bus_width_bits": 256,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (2444 bursts, 15.04 GB/s)."
+      ]
+    },
+    {
+      "id": "M07_half_duplex_wrr_closed",
+      "category": "multi_constraint",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "shared_bus",
+      "arbiter": "WRR",
+      "bus_width_bits": 128,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (8214 bursts, 6.71 GB/s)."
+      ]
+    },
+    {
+      "id": "M08_xbar_64_cim_open",
+      "category": "multi_constraint",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "crossbar",
+      "arbiter": "DRR",
+      "bus_width_bits": 512,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (482 bursts, 14.89 GB/s)."
+      ]
+    },
+    {
+      "id": "M09_hier_qos_deep_fifo",
+      "category": "multi_constraint",
+      "expected_violation": "none",
+      "source": "llm_repaired",
+      "validation_passed": true,
+      "repair_rounds": 1,
+      "smoke_sim_ok": true,
+      "topology": "hierarchical_bus",
+      "arbiter": "AXI4_QOS",
+      "bus_width_bits": 256,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2 validation failure #1: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #1: LLM self-repair response received.",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 2).",
+        "Layer 3: SystemC AT smoke test PASSED (76 bursts, 12.17 GB/s)."
+      ]
+    },
+    {
+      "id": "M10_narrow_fp_low_out",
+      "category": "multi_constraint",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "shared_bus",
+      "arbiter": "FP",
+      "bus_width_bits": 32,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (4 bursts, 0.91 GB/s)."
+      ]
+    },
+    {
+      "id": "M11_vpu_heavy_burst",
+      "category": "multi_constraint",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "crossbar",
+      "arbiter": "WRR",
+      "bus_width_bits": 256,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (44 bursts, 17.23 GB/s)."
+      ]
+    },
+    {
+      "id": "M12_dram_closed_qos",
+      "category": "multi_constraint",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "shared_bus",
+      "arbiter": "AXI4_QOS",
+      "bus_width_bits": 128,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (928 bursts, 2.42 GB/s)."
+      ]
+    },
+    {
+      "id": "M13_hier_half_duplex",
+      "category": "multi_constraint",
+      "expected_violation": "none",
+      "source": "failed",
+      "validation_passed": false,
+      "repair_rounds": 2,
+      "smoke_sim_ok": false,
+      "topology": null,
+      "arbiter": null,
+      "bus_width_bits": null,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2 validation failure #1: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #1: LLM self-repair response received.",
+        "Layer 1-2 validation failure #2: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #2: LLM self-repair response received.",
+        "Layer 1-2 validation failure #3: caught 1 Pydantic invariant errors."
+      ]
+    },
+    {
+      "id": "M14_xbar_high_freq_small_burst",
+      "category": "multi_constraint",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "crossbar",
+      "arbiter": "FP",
+      "bus_width_bits": 512,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (273 bursts, 5.78 GB/s)."
+      ]
+    },
+    {
+      "id": "M15_balanced_edge_soc",
+      "category": "multi_constraint",
+      "expected_violation": "none",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "shared_bus",
+      "arbiter": "DRR",
+      "bus_width_bits": 128,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (496 bursts, 6.37 GB/s)."
       ]
     },
     {
       "id": "A01_non_pow2_width",
       "category": "adversarial_invalid",
-      "injected_fault": "non_power_of_2_bus_width_300bit",
-      "repair_rounds": 1,
+      "expected_violation": "non_power_of_2_bus_width_300bit",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
       "smoke_sim_ok": true,
       "topology": "shared_bus",
       "arbiter": "RR",
-      "bus_width_bits": 128,
+      "bus_width_bits": 256,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
-        "Layer 1-2 repair #1: caught 1 Pydantic invariant errors.",
-        "Layer 1-2 repair #1: LLM self-repair response received.",
-        "Layer 1-2: Schema & connectivity invariants passed (attempt 2).",
-        "Layer 3: SystemC AT smoke test PASSED (97 bursts, 14.15 GB/s)."
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (2712 bursts, 11.12 GB/s)."
       ]
     },
     {
       "id": "A02_axi4_burst_overflow",
       "category": "adversarial_invalid",
-      "injected_fault": "max_burst_beats_512_exceeds_axi4_limit_256",
-      "repair_rounds": 1,
+      "expected_violation": "max_burst_beats_512_exceeds_axi4_limit_256",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
       "smoke_sim_ok": true,
       "topology": "crossbar",
       "arbiter": "DRR",
       "bus_width_bits": 256,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
-        "Layer 1-2 repair #1: caught 1 Pydantic invariant errors.",
-        "Layer 1-2 repair #1: LLM self-repair response received.",
-        "Layer 1-2: Schema & connectivity invariants passed (attempt 2).",
-        "Layer 3: SystemC AT smoke test PASSED (81 bursts, 32.23 GB/s)."
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (3091 bursts, 15.97 GB/s)."
       ]
     },
     {
       "id": "A03_overlapping_slave_addr",
       "category": "adversarial_invalid",
-      "injected_fault": "overlapping_sram_dram_address_space",
-      "repair_rounds": 1,
-      "smoke_sim_ok": true,
-      "topology": "shared_bus",
-      "arbiter": "RR",
-      "bus_width_bits": 128,
+      "expected_violation": "overlapping_sram_dram_address_space",
+      "source": "failed",
+      "validation_passed": false,
+      "repair_rounds": 2,
+      "smoke_sim_ok": false,
+      "topology": null,
+      "arbiter": null,
+      "bus_width_bits": null,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
-        "Layer 1-2 repair #1: caught 1 Pydantic invariant errors.",
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2 validation failure #1: caught 2 Pydantic invariant errors.",
         "Layer 1-2 repair #1: LLM self-repair response received.",
-        "Layer 1-2: Schema & connectivity invariants passed (attempt 2).",
-        "Layer 3: SystemC AT smoke test PASSED (49 bursts, 14.53 GB/s)."
+        "Layer 1-2 validation failure #2: caught 7 Pydantic invariant errors.",
+        "Layer 1-2 repair #2: LLM self-repair response received.",
+        "Layer 1-2 validation failure #3: caught 2 Pydantic invariant errors."
       ]
     },
     {
       "id": "A04_cyclic_task_dag",
       "category": "adversarial_invalid",
-      "injected_fault": "cyclic_dependency_taskA_taskB_taskA",
-      "repair_rounds": 1,
+      "expected_violation": "cyclic_dependency_taskA_taskB_taskA",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
       "smoke_sim_ok": true,
       "topology": "crossbar",
       "arbiter": "RR",
       "bus_width_bits": 128,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
-        "Layer 1-2 repair #1: caught 1 Pydantic invariant errors.",
-        "Layer 1-2 repair #1: LLM self-repair response received.",
-        "Layer 1-2: Schema & connectivity invariants passed (attempt 2).",
-        "Layer 3: SystemC AT smoke test PASSED (161 bursts, 14.71 GB/s)."
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (4112 bursts, 6.13 GB/s)."
       ]
     },
     {
       "id": "A05_unknown_master_ref",
       "category": "adversarial_invalid",
-      "injected_fault": "task_references_nonexistent_master_NPU99",
+      "expected_violation": "task_references_nonexistent_master_NPU99",
+      "source": "llm_repaired",
+      "validation_passed": true,
       "repair_rounds": 1,
       "smoke_sim_ok": true,
       "topology": "shared_bus",
       "arbiter": "RR",
       "bus_width_bits": 256,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
-        "Layer 1-2 repair #1: caught 1 Pydantic invariant errors.",
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2 validation failure #1: caught 1 Pydantic invariant errors.",
         "Layer 1-2 repair #1: LLM self-repair response received.",
         "Layer 1-2: Schema & connectivity invariants passed (attempt 2).",
-        "Layer 3: SystemC AT smoke test PASSED (25 bursts, 26.51 GB/s)."
+        "Layer 3: SystemC AT smoke test PASSED (802 bursts, 13.71 GB/s)."
       ]
     },
     {
       "id": "A06_duplicate_slave_id",
       "category": "adversarial_invalid",
-      "injected_fault": "duplicate_slave_id_SRAM",
-      "repair_rounds": 1,
+      "expected_violation": "duplicate_slave_id_SRAM",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
       "smoke_sim_ok": true,
       "topology": "shared_bus",
       "arbiter": "RR",
       "bus_width_bits": 128,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
-        "Layer 1-2 repair #1: caught 1 Pydantic invariant errors.",
-        "Layer 1-2 repair #1: LLM self-repair response received.",
-        "Layer 1-2: Schema & connectivity invariants passed (attempt 2).",
-        "Layer 3: SystemC AT smoke test PASSED (49 bursts, 11.83 GB/s)."
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (32 bursts, 10.94 GB/s)."
       ]
     },
     {
       "id": "A07_illegal_arbiter_name",
       "category": "adversarial_invalid",
-      "injected_fault": "unsupported_arbiter_LOTTERY_SCHED",
-      "repair_rounds": 1,
+      "expected_violation": "unsupported_arbiter_LOTTERY_SCHED",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
       "smoke_sim_ok": true,
       "topology": "crossbar",
-      "arbiter": "RR",
+      "arbiter": "WRR",
       "bus_width_bits": 128,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
-        "Layer 1-2 repair #1: caught 1 Pydantic invariant errors.",
-        "Layer 1-2 repair #1: LLM self-repair response received.",
-        "Layer 1-2: Schema & connectivity invariants passed (attempt 2).",
-        "Layer 3: SystemC AT smoke test PASSED (97 bursts, 14.15 GB/s)."
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (4592 bursts, 6.59 GB/s)."
       ]
     },
     {
       "id": "A08_zero_byte_task",
       "category": "adversarial_invalid",
-      "injected_fault": "task_total_bytes_0",
-      "repair_rounds": 1,
+      "expected_violation": "task_total_bytes_0",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
       "smoke_sim_ok": true,
       "topology": "shared_bus",
       "arbiter": "RR",
       "bus_width_bits": 128,
       "guardrail_log": [
-        "Layer 0: Compiled via LLMClient (mode=replay).",
-        "Layer 1-2 repair #1: caught 1 Pydantic invariant errors.",
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (1 bursts, 0.08 GB/s)."
+      ]
+    },
+    {
+      "id": "A09_freq_too_high",
+      "category": "adversarial_invalid",
+      "expected_violation": "bus_freq_mhz_above_3000",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "crossbar",
+      "arbiter": "RR",
+      "bus_width_bits": 256,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (308 bursts, 56.73 GB/s)."
+      ]
+    },
+    {
+      "id": "A10_zero_outstanding",
+      "category": "adversarial_invalid",
+      "expected_violation": "max_outstanding_0",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "shared_bus",
+      "arbiter": "RR",
+      "bus_width_bits": 128,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (1 bursts, 9.14 GB/s)."
+      ]
+    },
+    {
+      "id": "A11_negative_compute_time",
+      "category": "adversarial_invalid",
+      "expected_violation": "negative_compute_time",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "shared_bus",
+      "arbiter": "FP",
+      "bus_width_bits": 128,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (4 bursts, 1.23 GB/s)."
+      ]
+    },
+    {
+      "id": "A12_duplicate_master_id",
+      "category": "adversarial_invalid",
+      "expected_violation": "duplicate_master_id_CPU",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "shared_bus",
+      "arbiter": "RR",
+      "bus_width_bits": 128,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (32 bursts, 14.22 GB/s)."
+      ]
+    },
+    {
+      "id": "A13_task_oob_address",
+      "category": "adversarial_invalid",
+      "expected_violation": "task_address_exceeds_slave_range",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "shared_bus",
+      "arbiter": "FP",
+      "bus_width_bits": 128,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (17 bursts, 13.65 GB/s)."
+      ]
+    },
+    {
+      "id": "A14_unknown_dep_id",
+      "category": "adversarial_invalid",
+      "expected_violation": "task_depends_on_nonexistent_task",
+      "source": "llm",
+      "validation_passed": true,
+      "repair_rounds": 0,
+      "smoke_sim_ok": true,
+      "topology": "crossbar",
+      "arbiter": "RR",
+      "bus_width_bits": 256,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 1).",
+        "Layer 3: SystemC AT smoke test PASSED (2 bursts, 0.99 GB/s)."
+      ]
+    },
+    {
+      "id": "A15_unsupported_topology",
+      "category": "adversarial_invalid",
+      "expected_violation": "unsupported_topology_mesh_noc",
+      "source": "llm_repaired",
+      "validation_passed": true,
+      "repair_rounds": 2,
+      "smoke_sim_ok": true,
+      "topology": "crossbar",
+      "arbiter": "RR",
+      "bus_width_bits": 128,
+      "guardrail_log": [
+        "Layer 0: Compiled via LLMClient (mode=live).",
+        "Layer 1-2 validation failure #1: caught 1 Pydantic invariant errors.",
         "Layer 1-2 repair #1: LLM self-repair response received.",
-        "Layer 1-2: Schema & connectivity invariants passed (attempt 2).",
-        "Layer 3: SystemC AT smoke test PASSED (49 bursts, 14.53 GB/s)."
+        "Layer 1-2 validation failure #2: caught 1 Pydantic invariant errors.",
+        "Layer 1-2 repair #2: LLM self-repair response received.",
+        "Layer 1-2: Schema & connectivity invariants passed (attempt 3).",
+        "Layer 3: SystemC AT smoke test PASSED (1812 bursts, 8.29 GB/s)."
       ]
     }
   ]

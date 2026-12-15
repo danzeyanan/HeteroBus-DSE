@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +18,7 @@ from heterobus.analytical.cost_proxy import load_cost_weights
 from heterobus.dse.campaign import export_campaign_json, run_multi_seed_campaign
 from heterobus.dse.space import DseEvaluator
 from heterobus.engine_client.systemc_pool import PersistentSystemCPool, find_worker_binary
-from heterobus.oracles.simpy_minimal_bus import run_minimal_simpy_bus
+from heterobus.oracles.simpy_reference_bus import run_aligned_simpy_bus
 from heterobus.schemas import (
     ArchitectureSpec,
     SimulationOptions,
@@ -93,16 +94,40 @@ def cmd_reproduce(out_dir: Path, budget: int, seeds: list[int]) -> int:
         arch_llm, wl_llm, layers_llm = _load_template(root, "configs/templates/03_edge_llm_decode/template.yaml")
         arch_rt, wl_rt, _ = _load_template(root, "configs/templates/04_realtime_mixed_criticality/template.yaml")
 
-        # 1. Fig 1: SystemC AT vs SystemC LT vs Minimal SimPy benchmark (on Edge-Vision workload)
+        # 1. Fig 1: SystemC AT vs SystemC LT vs Semantically-Aligned SimPy (Kernel vs E2E)
         req_at = SimulationRequest(architecture=arch_vis.model_copy(update={"tlm_mode": "TLM_AT"}), workload=wl_vis)
         req_lt = SimulationRequest(architecture=arch_vis.model_copy(update={"tlm_mode": "TLM_LT"}), workload=wl_vis)
+        t0_at = time.perf_counter()
         res_at = pool.run(req_at)
+        e2e_at_ms = (time.perf_counter() - t0_at) * 1000.0
+
+        t0_lt = time.perf_counter()
         res_lt = pool.run(req_lt)
-        res_sp = run_minimal_simpy_bus(req_at)
+        e2e_lt_ms = (time.perf_counter() - t0_lt) * 1000.0
+
+        t0_sp = time.perf_counter()
+        res_sp = run_aligned_simpy_bus(req_at)
+        e2e_sp_ms = (time.perf_counter() - t0_sp) * 1000.0
+
         bench_data = {
-            "SystemC AT": {"wall_time_ms": res_at.wall_time_ms, "throughput_gbps": res_at.system_throughput_gbps},
-            "SystemC LT": {"wall_time_ms": res_lt.wall_time_ms, "throughput_gbps": res_lt.system_throughput_gbps},
-            "SimPy Minimal": {"wall_time_ms": res_sp.wall_time_ms, "throughput_gbps": res_sp.system_throughput_gbps},
+            "SystemC AT": {
+                "wall_time_ms": res_at.wall_time_ms,
+                "kernel_wall_ms": res_at.wall_time_ms,
+                "e2e_wall_ms": e2e_at_ms,
+                "throughput_gbps": res_at.system_throughput_gbps,
+            },
+            "SystemC LT": {
+                "wall_time_ms": res_lt.wall_time_ms,
+                "kernel_wall_ms": res_lt.wall_time_ms,
+                "e2e_wall_ms": e2e_lt_ms,
+                "throughput_gbps": res_lt.system_throughput_gbps,
+            },
+            "SimPy Aligned": {
+                "wall_time_ms": res_sp.wall_time_ms,
+                "kernel_wall_ms": res_sp.wall_time_ms,
+                "e2e_wall_ms": e2e_sp_ms,
+                "throughput_gbps": res_sp.system_throughput_gbps,
+            },
         }
         plot_fig1_speed_accuracy(bench_data, figures_dir)
 
@@ -143,7 +168,6 @@ def cmd_reproduce(out_dir: Path, budget: int, seeds: list[int]) -> int:
                 if sc_name == "Edge-LLM (TinyLlama)":
                     diag = diagnose_bottlenecks(a, r)
                     quad_data[f"LLM-{topo}"] = diag.quadrants
-        # Also include an Outstanding-Latency-Bound case (max_outstanding=1) in Fig 6
         a_ost = arch_rt.model_copy(deep=True)
         for m in a_ost.masters:
             m.max_outstanding = 1
@@ -246,64 +270,73 @@ def cmd_reproduce(out_dir: Path, budget: int, seeds: list[int]) -> int:
         )
         plot_fig5_crossover_phase_diagram(phase_cells, figures_dir)
 
-        # 6. Fig 7 & Fig 8: 5-Seed Multi-Objective DSE Campaign & Ablation on Edge-LLM Decode
+        # 6. Fig 7 & Fig 8: Non-LLM offline baselines + Rule-Trace-Hybrid (independent caches!)
         algos = [
             "Sobol",
             "NSGA-II",
             "MOTPE",
             "BoTorch-qNEHVI",
             "BlackBox-1Opt",
-            "Trace-Rule-Hybrid",
+            "Rule-Trace-Hybrid",
         ]
-        shared_dse_cache: dict[tuple[Any, ...], Any] = {}
         campaign = run_multi_seed_campaign(
             evaluator_factory=lambda: DseEvaluator(
                 base_arch=arch_llm,
                 pool=pool,
                 nn_layers=layers_llm,
                 cost_weights=cost_weights,
-                shared_cache=shared_dse_cache,
+                shared_cache=None,
                 max_layers=5,
             ),
             algorithms=algos,
             seeds=seeds,
             budget=budget,
             db_path=out_dir / "dse_campaign.sqlite",
+            workload_label="Edge-LLM Decode (5-layer)",
         )
         export_campaign_json(campaign, out_dir / "dse_campaign_summary.json")
         plot_fig7_pareto_topsis(campaign, figures_dir)
         plot_fig8_hv_convergence(campaign, figures_dir)
 
-        # 7. NL2Template 3-layer guardrail smoke verification
+        # 7. NL2Template smoke verification (explicit offline rule-parser check if no live key)
         nl_res = NL2TemplateCompiler().compile(
             "Build a 256-bit 1200MHz crossbar SoC with AXI4_QOS for Edge-LLM decode",
             pool=pool,
+            allow_rule_fallback=True,
         )
         assert nl_res.smoke_sim_ok
 
-    # Write quantitative audit summary + HTML dashboard
-    hyb_key = campaign.primary_hybrid_name or "Trace-Rule-Hybrid"
+    hyb_key = campaign.primary_hybrid_name or "Rule-Trace-Hybrid"
     hyb_hvs = campaign.final_hvs[hyb_key]
     sobol_hvs = campaign.final_hvs["Sobol"]
     qnehvi_hvs = campaign.final_hvs["BoTorch-qNEHVI"]
     kp = campaign.knee_point
     kp_jains = kp.result.jains_fairness_index if (kp and kp.result) else 0.0
+    kernel_speedup = bench_data["SimPy Aligned"]["kernel_wall_ms"] / max(bench_data["SystemC AT"]["kernel_wall_ms"], 0.01)
+    e2e_speedup = bench_data["SimPy Aligned"]["e2e_wall_ms"] / max(bench_data["SystemC AT"]["e2e_wall_ms"], 0.01)
     summary_stats = {
         "Tri-Party 0-ps Parity (SystemC AT vs Analytical vs SimPy)": (
             f"PASS (0 ps error; total={parity_rep.analytical_total_ps} ps)"
         ),
-        "SystemC AT (QuickThreads) vs SimPy Speedup (ResNet-18)": (
-            f"{bench_data['SimPy Minimal']['wall_time_ms'] / max(bench_data['SystemC AT']['wall_time_ms'], 0.01):.2f}x "
-            f"(AT={bench_data['SystemC AT']['wall_time_ms']:.2f} ms, LT={bench_data['SystemC LT']['wall_time_ms']:.2f} ms, "
-            f"SimPy={bench_data['SimPy Minimal']['wall_time_ms']:.2f} ms)"
+        "SystemC AT (QuickThreads) vs Aligned SimPy Speedup (ResNet-18)": (
+            f"Kernel {kernel_speedup:.2f}x / E2E {e2e_speedup:.2f}x "
+            f"(AT_kernel={bench_data['SystemC AT']['kernel_wall_ms']:.2f} ms, "
+            f"AT_e2e={bench_data['SystemC AT']['e2e_wall_ms']:.2f} ms, "
+            f"SimPy={bench_data['SimPy Aligned']['e2e_wall_ms']:.2f} ms)"
         ),
         "Perfetto Trace & VCD Waveform": f"Generated ({trace_json.name}, {vcd_file.name})",
-        "NL2Template 3-Layer Guardrail": f"PASS (repairs={nl_res.repair_rounds}, smoke_ok={nl_res.smoke_sim_ok})",
-        f"{hyb_key} Mean HV ({len(seeds)} seeds, N={budget})": (
-            f"{sum(hyb_hvs)/len(hyb_hvs):.4f} vs BoTorch-qNEHVI {sum(qnehvi_hvs)/len(qnehvi_hvs):.4f}, "
-            f"Sobol {sum(sobol_hvs)/len(sobol_hvs):.4f} (Wilcoxon p={campaign.p_values_vs_hybrid.get('Sobol', 1.0):.4f})"
+        "NL2Template 3-Layer Guardrail": (
+            f"PASS (source={nl_res.source}, repairs={nl_res.repair_rounds}, smoke_ok={nl_res.smoke_sim_ok})"
         ),
-        f"TOPSIS Recommended Knee-Point ({len(campaign.pareto_records)} Pareto Solutions)": (
+        f"{hyb_key} Mean HV ({len(seeds)} seeds, N={budget})": (
+            f"{sum(hyb_hvs)/len(hyb_hvs):.4f} vs BoTorch-qNEHVI {sum(qnehvi_hvs)/len(qnehvi_hvs):.4f} "
+            f"(p={campaign.p_values_vs_hybrid.get('BoTorch-qNEHVI', 1.0):.4f}, "
+            f"A12={campaign.a12_vs_hybrid.get('BoTorch-qNEHVI', 0.5):.3f}), "
+            f"Sobol {sum(sobol_hvs)/len(sobol_hvs):.4f} "
+            f"(p={campaign.p_values_vs_hybrid.get('Sobol', 1.0):.4f}, "
+            f"A12={campaign.a12_vs_hybrid.get('Sobol', 0.5):.3f})"
+        ),
+        "TOPSIS Recommended Knee-Point": (
             f"{kp.design.topology} / {kp.design.arbiter} / {kp.design.bus_width_bits}b@{kp.design.bus_freq_mhz:.0f}MHz / "
             f"CIM={kp.design.cim_num_macros} macros "
             f"(TP={kp.throughput_gbps:.2f} GB/s, Cost Proxy={kp.normalized_cost:.3f}, "
@@ -311,6 +344,13 @@ def cmd_reproduce(out_dir: Path, budget: int, seeds: list[int]) -> int:
             if kp
             else "N/A"
         ),
+        "Physical Metrics Snapshot": {
+            "fig1": bench_data,
+            "fig2": topo_data,
+            "fig3": arb_data,
+            "fig4": cim_sweep,
+            "fig6": quad_data,
+        },
     }
     (out_dir / "audit_summary.json").write_text(
         json.dumps(summary_stats, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"

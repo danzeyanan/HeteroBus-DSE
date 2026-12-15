@@ -11,9 +11,7 @@ import numpy as np
 import yaml
 
 matplotlib.use("Agg")
-import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
-
 from heterobus.engine_client.systemc_pool import PersistentSystemCPool
 from heterobus.schemas import ArchitectureSpec, SimulationOptions, SimulationRequest, WorkloadSpec
 

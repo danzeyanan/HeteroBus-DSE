@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <deque>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -32,13 +31,18 @@ struct TxRecord {
     uint64_t contention_ps = 0;
     uint64_t target_ps = 0;
     uint64_t bridge_ps = 0;
+    uint64_t mem_queue_ps = 0;
+    uint64_t resp_wait_ps = 0;
 };
 
 struct QuadrantWallPs {
     uint64_t compute_ps = 0;
     uint64_t stall_ps = 0;
-    uint64_t contention_ps = 0;
-    uint64_t transfer_ps = 0;
+    uint64_t arb_wait_ps = 0;
+    uint64_t bus_xfer_ps = 0;
+    uint64_t memory_ps = 0;
+    uint64_t resp_wait_ps = 0;
+    uint64_t active_window_ps = 0;
 };
 
 struct SharedDagState {
@@ -71,12 +75,14 @@ public:
     const std::vector<uint64_t>& latencies_ps() const { return latencies_ps_; }
     uint64_t total_bytes() const { return total_bytes_; }
     uint64_t cim_weight_reload_bytes() const { return cim_weight_reload_bytes_; }
+    uint64_t address_errors() const { return address_errors_; }
 
-    // Orthogonal non-overlapping wall-clock 4-quadrant attribution via sweep-line interval union
-    // with strict residency priority: Compute > OutstandingStall > Contention > Transfer.
+    // 6-state mutually exclusive orthogonal wall-clock attribution via sweep-line interval union.
+    // Invariant: sum of all 6 states == active_window_ps (0-ps exact).
     QuadrantWallPs compute_orthogonal_quadrants() const;
 
 private:
+    void issue_task_bursts_at(size_t task_idx, bool is_lt, tlm_utils::tlm_quantumkeeper& qk);
     void run_thread();
     tlm::tlm_sync_enum nb_transport_bw(
         tlm::tlm_generic_payload& gp,
@@ -93,6 +99,9 @@ private:
     double quantum_ns_ = 50.0;
 
     int inflight_count_ = 0;
+    std::vector<bool> task_bursts_issued_;
+    std::vector<int> task_inflight_;
+    std::unordered_map<tlm::tlm_generic_payload*, size_t> gp_task_idx_;
     bool waiting_end_req_ = false;
     sc_core::sc_event end_req_event_;
     sc_core::sc_event resp_done_event_;
@@ -100,12 +109,15 @@ private:
     std::vector<uint64_t> latencies_ps_;
     uint64_t total_bytes_ = 0;
     uint64_t cim_weight_reload_bytes_ = 0;
+    uint64_t address_errors_ = 0;
 
-    // Physical wall-clock intervals [start_ps, end_ps) for exact interval-union attribution
+    // 6-state physical wall-clock intervals [start_ps, end_ps)
     std::vector<std::pair<uint64_t, uint64_t>> compute_intervals_;
     std::vector<std::pair<uint64_t, uint64_t>> stall_intervals_;
-    std::vector<std::pair<uint64_t, uint64_t>> contention_intervals_;
-    std::vector<std::pair<uint64_t, uint64_t>> transfer_intervals_;
+    std::vector<std::pair<uint64_t, uint64_t>> arb_wait_intervals_;
+    std::vector<std::pair<uint64_t, uint64_t>> bus_xfer_intervals_;
+    std::vector<std::pair<uint64_t, uint64_t>> memory_intervals_;
+    std::vector<std::pair<uint64_t, uint64_t>> resp_wait_intervals_;
 };
 
 }  // namespace heterobus

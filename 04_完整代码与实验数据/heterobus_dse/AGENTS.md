@@ -1,14 +1,20 @@
 # HeteroBus-DSE Engineering Rules & Acceptance Gates
 
-## 1. Core Architectural Invariants
-- **Single Authoritative Simulation Kernel**: C++17 Accellera SystemC 3.0.1 + TLM-2.0 (`ENABLE_PTHREADS=ON`) is the sole authoritative simulation kernel. Python `simpy_minimal_bus.py` must stay strictly `< 200 LoC` and serve only as the M1 shared-bus parity & speedup baseline.
-- **Process Isolation**: Python communicates with SystemC exclusively through the fork-isolated persistent worker `heterobus_sc_worker` (NDJSON-over-Pipe). Never reuse `sc_simcontext` in-process across simulations.
-- **Integer Picosecond Timebase**: All internal timestamps, latencies, and clock periods are computed in integer picoseconds (`uint64_t`) derived from `round(1e6 / freq_mhz)` to eliminate floating-point drift and ensure 0-ps analytical parity.
-- **Cost Model Honesty**: Uncalibrated hardware costs are strictly labeled `Normalized Hardware Cost Proxy` (dimensionless). Never report uncalibrated costs as absolute silicon area ($\text{mm}^2$).
+## 1. Core Architectural & Honesty Invariants
+- **Single Source of Truth**: Spec (`Pydantic extra="forbid"`, `schema_version=2`) -> SystemC TLM-2.0 (`BridgeSC` + `MemoryControllerSC` + `InterconnectSC`) -> `RunManifest` -> Figures & Claims (`tools/check_claims.py`).
+- **Zero Fabrication / Zero Silent Fallbacks**:
+  - Never hardcode synthetic replay decisions, model strings (`gemini|gpt|deepseek`), token counts, or wall-clock multipliers (`tools/forbid_fabrication.py` enforces this via AST).
+  - Never silently fall back from an optimizer (`BoTorch`) or `LLMClient` to random/rule stubs without failing or explicitly tagging.
+  - Report negative or mixed empirical results honestly.
+- **Process Isolation & Timebase**:
+  - Python communicates with `heterobus_sc_worker` via `request_id`-correlated NDJSON-over-Pipe with timeouts and background `stderr` draining.
+  - All internal timestamps are integer picoseconds (`uint64_t`).
+- **Cost Model Honesty**: Uncalibrated hardware costs are strictly labeled `Normalized Hardware Cost Proxy` (uncalibrated dimensionless assumption).
 
 ## 2. Mandatory Verification Gates
-1. `ctest --test-dir build --output-on-failure` (compiled with `-DHETEROBUS_ENABLE_ASAN=ON`) must pass with 0 ASan/UBSan errors.
-2. `ruff check python/ tests/` must pass with 0 errors.
+1. `ctest --test-dir build --output-on-failure` (ASan/UBSan + PThreads) and `ctest --test-dir build_release --output-on-failure` (Release QuickThreads) must pass 100%.
+2. `ruff check python/ tests/ tools/ scripts/` must pass with 0 errors.
 3. `mypy --strict python/heterobus/` must pass with 0 errors.
-4. `pytest tests/ -v` must pass with 100% green, including 0-ps analytical parity and Hypothesis property tests.
-5. Never skip failing tests or fabricate results.
+4. `pytest tests/ -v` must pass 100% (including differential contention parity, deadlock detection, timeout recovery, hierarchical isolation, DRAM port ceiling, and 6-state conservation).
+5. `python tools/forbid_fabrication.py` must pass with exit code 0.
+6. `python tools/check_claims.py` must pass after full reproduction.

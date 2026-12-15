@@ -1,6 +1,7 @@
 {
   "$defs": {
     "BridgeConfig": {
+      "additionalProperties": false,
       "properties": {
         "local_width_bits": {
           "default": 64,
@@ -33,11 +34,25 @@
           "title": "Store And Forward",
           "type": "boolean"
         },
+        "fifo_depth": {
+          "default": 8,
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Fifo Depth",
+          "type": "integer"
+        },
         "local_masters": {
           "items": {
             "type": "string"
           },
           "title": "Local Masters",
+          "type": "array"
+        },
+        "local_slaves": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Local Slaves",
           "type": "array"
         }
       },
@@ -45,6 +60,7 @@
       "type": "object"
     },
     "CimMacroConfig": {
+      "additionalProperties": false,
       "properties": {
         "array_rows": {
           "default": 256,
@@ -107,6 +123,7 @@
       "type": "object"
     },
     "MasterConfig": {
+      "additionalProperties": false,
       "properties": {
         "id": {
           "minLength": 1,
@@ -157,6 +174,13 @@
           "title": "Max Outstanding",
           "type": "integer"
         },
+        "prefetch_depth": {
+          "default": 0,
+          "maximum": 8,
+          "minimum": 0,
+          "title": "Prefetch Depth",
+          "type": "integer"
+        },
         "cim_macro": {
           "anyOf": [
             {
@@ -177,6 +201,7 @@
       "type": "object"
     },
     "SlaveConfig": {
+      "additionalProperties": false,
       "properties": {
         "id": {
           "minLength": 1,
@@ -261,6 +286,27 @@
           "minimum": 0.0,
           "title": "T Cas Ns",
           "type": "number"
+        },
+        "port_width_bits": {
+          "default": 128,
+          "maximum": 1024,
+          "minimum": 32,
+          "title": "Port Width Bits",
+          "type": "integer"
+        },
+        "mem_freq_mhz": {
+          "default": 1000.0,
+          "maximum": 3000.0,
+          "minimum": 50.0,
+          "title": "Mem Freq Mhz",
+          "type": "number"
+        },
+        "num_ports": {
+          "default": 1,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Num Ports",
+          "type": "integer"
         }
       },
       "required": [
@@ -270,7 +316,13 @@
       "type": "object"
     }
   },
+  "additionalProperties": false,
   "properties": {
+    "schema_version": {
+      "default": 2,
+      "title": "Schema Version",
+      "type": "integer"
+    },
     "topology": {
       "default": "shared_bus",
       "enum": [
