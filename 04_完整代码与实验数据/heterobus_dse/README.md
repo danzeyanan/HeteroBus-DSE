@@ -1,24 +1,30 @@
-# HeteroBus-DSE v2
+# HeteroBus-DSE
 
-**C++17 Accellera SystemC 3.0.1 TLM-2.0 × Python 异构芯片总线设计空间探索平台（全量诚实化重建版）**
+C++17 Accellera SystemC 3.0.1 TLM-2.0 × Python 异构片上总线仿真与设计空间探索框架。
 
-## 核心特性
-- **权威仿真内核**：C++17 Accellera SystemC 3.0.1 + TLM-2.0 4-Phase AT (`BEGIN_REQ`/`END_REQ`/`BEGIN_RESP`/`END_RESP`) 与对照用 LT。
-- **真实硬件微架构建模**：
-  - `hierarchical_bus` 采用真实两级 `InterconnectSC` + 独立 `BridgeSC`（CDC 同步、Store-and-Forward 位宽转换与有限 CDC FIFO，支持 `local_slaves` 隔离）。
-  - `MemoryControllerSC` 建模 per-bank 排队队列与共享数据端口占用，真实受限于 `port_width_bits × mem_freq_mhz`。
-  - 六态正交时间归因（`compute` / `outstanding_stall` / `arb_wait` / `bus_xfer` / `memory` / `resp_wait`）严格守恒于活动窗口。
-  - 显式检测并报告图级/同主设备逆序死锁（`status="deadlock"`）与越界地址错误（`TLM_ADDRESS_ERROR_RESPONSE`）。
-- **诚实化成本代理声明（M8）**：
-  - 本项目中的 `Normalized Hardware Cost Proxy`（如 `freq^1.4`、拓扑权重系数等）为**未经过综合网表标定的无量纲假设模型**，仅用于多目标相对权衡对比，不得解释为真实硅片面积（$\text{mm}^2$）或功耗（$\text{mW}$）。
-- **可复现实验与 Live LLM 溯源**：
-  - 每次实验按 `(algorithm, seed)` 独立空缓存运行并记录 `RunManifest`（git SHA、worker SHA-256、真实 `sim_wall_s`）。
-  - `LLM-Trace-Hybrid`、`BlackBox-LLM` 与 50 例 `NL2Template` 基准均通过真实 OpenAI-compatible / DeepSeek API 运行并记录原始会话日志与 SHA-256 校验。
-  - 提供 `tools/forbid_fabrication.py`（静态防造假闸门）与 `tools/check_claims.py`（全量指标溯源复核）。
+## 核心模块
 
-## 验收与复现命令
+- **TLM-2.0 仿真内核（`cpp/`）**：实现 4-Phase AT（`BEGIN_REQ` / `END_REQ` / `BEGIN_RESP` / `END_RESP`）与对照用 LT 模式。
+  - `hierarchical_bus` 使用独立两级 `InterconnectSC` 与 `BridgeSC`（CDC 两周期同步、Store-and-Forward 位宽转换及有界 CDC FIFO，支持 `local_slaves` 局部从设备隔离）。
+  - `MemoryTargetSC` / `BankedDRAM` 建模多体行缓冲命中/冲突与共享端口竞争。
+  - 六态互斥时间区间统计（`Compute`、`ArbWait`、`BusXfer`、`OutstandingStall`、`Memory`、`RespWait`）在活动窗口内严格守恒。
+  - 支持逆序死锁检出（`status="deadlock"`）和越界地址错误响应（`TLM_ADDRESS_ERROR_RESPONSE`）。
+- **无量纲成本代理（`configs/calibration/default_cost_weights.yaml`）**：用于早期架构方案的相对代价排序（包含 `freq^1.4`、拓扑连接复杂度与容量项）。由于尚未绑定具体工艺库与综合网表，不代表实际硅片面积（$\text{mm}^2$）或功耗（$\text{mW}$）。
+- **实验审计与可复现机制**：
+  - 按 `(algorithm, seed)` 独立空缓存运行并落盘 `RunManifest`（记录 worker SHA-256 与实际墙钟耗时 `sim_wall_s`）。
+  - 双负载 DSE 与 50 例 `NL2Template` 基准均保留 `results/llm_sessions/*.jsonl` 与 SHA-256 键控 `configs/llm_replay_cache.json`。
+  - 通过 `tools/forbid_fabrication.py` 与 `tools/check_claims.py` 校验实验产物与日志一致性。
+
+## 构建与校验命令
+
 ```bash
+# CMake 编译 + C++ / Pytest 全套测试
 make check
+
+# 重新生成论文图表（fig1 - fig8）
 make reproduce
-make claims
+
+# 数据溯源与静态门禁检查
+python3 tools/forbid_fabrication.py
+python3 tools/check_claims.py
 ```
