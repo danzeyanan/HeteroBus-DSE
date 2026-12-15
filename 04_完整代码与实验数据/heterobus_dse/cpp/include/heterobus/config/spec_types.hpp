@@ -129,5 +129,6 @@ std::vector<Axi4BurstChunk> split_axi4_bursts(
     uint64_t max_burst_beats);
 
 SimulationRequest parse_simulation_request(const nlohmann::json& j);
+nlohmann::json serialize_simulation_request(const SimulationRequest& req);
 
 }  // namespace heterobus

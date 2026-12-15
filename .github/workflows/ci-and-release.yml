@@ -1,0 +1,204 @@
+name: HeteroBus-DSE CI & Dual-Platform Releases
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Base release tag (e.g. v1.0.0) when triggering dual-platform releases manually"
+        required: false
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+env:
+  PYTHONIOENCODING: "utf-8"
+
+jobs:
+  build-and-test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build
+
+      - name: Configure & build C++ SystemC 3.0.1 Release (QuickThreads)
+        run: |
+          cmake -S 04_完整代码与实验数据/heterobus_dse -B 04_完整代码与实验数据/heterobus_dse/build_release -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DHETEROBUS_ENABLE_ASAN=OFF \
+            -DHETEROBUS_FETCH_DEPS=ON
+          cmake --build 04_完整代码与实验数据/heterobus_dse/build_release -j"$(nproc)"
+
+      - name: Run C++ GTest suite (Linux fork-isolated SystemC)
+        run: |
+          ctest --test-dir 04_完整代码与实验数据/heterobus_dse/build_release --output-on-failure
+
+      - name: Install Python stack & run full Pytest + Doctor + Audit
+        working-directory: 04_完整代码与实验数据/heterobus_dse
+        run: |
+          python -m pip install --upgrade pip
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[dev]"
+          python -m heterobus.cli doctor
+          pytest -v
+          python scripts/verify_rebuttal_evidence.py
+
+      - name: Stage portable Linux x86_64 archive
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.release_tag }}"
+          elif [[ "${TAG}" != v* ]]; then
+            TAG="ci-${GITHUB_SHA::7}"
+          fi
+          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+
+          STAGE="dist_linux/HeteroBus-DSE-${TAG}-linux-x86_64"
+          mkdir -p "${STAGE}/bin"
+          cp 04_完整代码与实验数据/heterobus_dse/build_release/heterobus_sc_worker "${STAGE}/bin/"
+          cp 04_完整代码与实验数据/heterobus_dse/build_release/heterobus_sc_cli "${STAGE}/bin/"
+          cp 04_完整代码与实验数据/heterobus_dse/build_release/heterobus_tests "${STAGE}/bin/"
+          cp -r 04_完整代码与实验数据/heterobus_dse/{python,configs,schemas,scripts,specs,tests,CMakeLists.txt,pyproject.toml,README.md,walkthrough.md,results} "${STAGE}/"
+          cp -r 03_仪表盘与验收手册 "${STAGE}/"
+          mkdir -p dist_linux_out
+          tar -C dist_linux -czf "dist_linux_out/HeteroBus-DSE-${TAG}-linux-x86_64.tar.gz" "HeteroBus-DSE-${TAG}-linux-x86_64"
+
+      - name: Upload Linux release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64-dist
+          path: dist_linux_out/*.tar.gz
+
+  build-and-test-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Configure & build C++ SystemC 3.0.1 Release (MSVC Static WinFiber)
+        shell: pwsh
+        run: |
+          cmake -S "04_完整代码与实验数据/heterobus_dse" -B "C:\hb_build" -G "Visual Studio 17 2022" -A x64 `
+            -DHETEROBUS_ENABLE_ASAN=OFF `
+            -DHETEROBUS_FETCH_DEPS=ON
+          cmake --build "C:\hb_build" --config Release --parallel
+
+      - name: Run C++ GTest suite (Windows CreateProcess-isolated SystemC)
+        shell: pwsh
+        run: |
+          ctest --test-dir "C:\hb_build" -C Release --output-on-failure
+
+      - name: Install Python stack & run full Pytest + Doctor + Audit
+        working-directory: 04_完整代码与实验数据/heterobus_dse
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "bin" | Out-Null
+          Copy-Item "C:\hb_build\Release\heterobus_sc_worker.exe" "bin\"
+          Copy-Item "C:\hb_build\Release\heterobus_sc_cli.exe" "bin\"
+          Copy-Item "C:\hb_build\Release\heterobus_tests.exe" "bin\"
+          python -m pip install --upgrade pip
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[dev]"
+          python -m heterobus.cli doctor
+          pytest -v
+          python scripts/verify_rebuttal_evidence.py
+
+      - name: Stage portable Windows x86_64 archive
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ inputs.release_tag }}"
+          } elseif (-not $tag.StartsWith("v")) {
+            $tag = "ci-${{ github.sha }}".Substring(0, 10)
+          }
+          $stage = "dist_win\HeteroBus-DSE-$tag-windows-x86_64"
+          New-Item -ItemType Directory -Force -Path "$stage\bin" | Out-Null
+          Copy-Item "04_完整代码与实验数据\heterobus_dse\bin\*.exe" "$stage\bin\"
+          foreach ($item in @("python","configs","schemas","scripts","specs","tests","results","CMakeLists.txt","pyproject.toml","README.md","walkthrough.md")) {
+            Copy-Item -Recurse -Force "04_完整代码与实验数据\heterobus_dse\$item" "$stage\"
+          }
+          Copy-Item -Recurse -Force "03_仪表盘与验收手册" "$stage\"
+          New-Item -ItemType Directory -Force -Path "dist_win_out" | Out-Null
+          Compress-Archive -Path $stage -DestinationPath "dist_win_out\HeteroBus-DSE-$tag-windows-x86_64.zip" -Force
+
+      - name: Upload Windows release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: win64-dist
+          path: dist_win_out/*.zip
+
+  publish-releases:
+    needs: [build-and-test-linux, build-and-test-windows]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Publish Linux x64 and Windows x64 GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            BASE_TAG="${{ inputs.release_tag }}"
+          else
+            BASE_TAG="${GITHUB_REF_NAME}"
+          fi
+
+          LINUX_TAG="${BASE_TAG}-linux-x64"
+          WIN_TAG="${BASE_TAG}-win64"
+
+          LINUX_PKG="$(ls artifacts/linux-x64-dist/*.tar.gz)"
+          WIN_PKG="$(ls artifacts/win64-dist/*.zip)"
+
+          for t in "${LINUX_TAG}" "${WIN_TAG}"; do
+            if gh release view "${t}" >/dev/null 2>&1; then
+              gh release delete "${t}" -y
+            fi
+          done
+
+          gh release create "${LINUX_TAG}" \
+            "${LINUX_PKG}" \
+            "01_论文与答辩/HeteroBus_DSE_Thesis.docx" \
+            "01_论文与答辩/HeteroBus_DSE_Defense.pptx" \
+            "02_高清AI配音演示视频/HeteroBus_DSE_Demo_AI_Voice.mp4" \
+            "03_仪表盘与验收手册/heterobus_dse_audit_dashboard.html" \
+            "03_仪表盘与验收手册/退修核验与回复清单.md" \
+            --target "${GITHUB_SHA}" \
+            --title "HeteroBus-DSE ${BASE_TAG} — Linux x86_64 (QuickThreads + Complete Thesis Bundle)" \
+            --notes "Precompiled Accellera SystemC 3.0.1 (QuickThreads, fork-isolated worker) + C++ GTest (9/9 PASS) + Python DSE suite + full thesis/slides/video/audit bundle."
+
+          gh release create "${WIN_TAG}" \
+            "${WIN_PKG}" \
+            "01_论文与答辩/HeteroBus_DSE_Thesis.docx" \
+            "01_论文与答辩/HeteroBus_DSE_Defense.pptx" \
+            "03_仪表盘与验收手册/heterobus_dse_audit_dashboard.html" \
+            "03_仪表盘与验收手册/退修核验与回复清单.md" \
+            --target "${GITHUB_SHA}" \
+            --title "HeteroBus-DSE ${BASE_TAG} — Windows x86_64 (MSVC Static WinFiber)" \
+            --notes "Standalone statically linked Windows x64 binaries (heterobus_sc_worker.exe / heterobus_sc_cli.exe / heterobus_tests.exe) using Win32 CreateProcessW child isolation + SystemC 3.0.1 WinFiber + C++ GTest (9/9 PASS) + Python DSE suite."

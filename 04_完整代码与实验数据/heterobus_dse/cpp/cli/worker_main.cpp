@@ -1,6 +1,16 @@
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
 
 #include <cstdlib>
 #include <iostream>
@@ -12,78 +22,191 @@
 #include "heterobus/config/spec_types.hpp"
 #include "heterobus/engine/sc_simulation_runner.hpp"
 
-// Fork-isolated persistent worker (NDJSON-over-Pipe).
-// Each simulation executes inside a clean forked child process so sc_simcontext
-// is never reused across runs, eliminating singleton state leaks and crashes.
-int sc_main(int /*argc*/, char* /*argv*/[]) {
+namespace {
+
+std::string execute_single_json(const std::string& line) {
+    try {
+        auto j = nlohmann::json::parse(line);
+        auto req = heterobus::parse_simulation_request(j);
+        auto res = heterobus::run_systemc_simulation(req);
+        return res.dump();
+    } catch (const std::exception& ex) {
+        nlohmann::json err = {{"status", "error"}, {"error_message", ex.what()}};
+        return err.dump();
+    }
+}
+
+#ifdef _WIN32
+std::string run_isolated_win32(const std::wstring& exe_path, const std::string& line) {
+    SECURITY_ATTRIBUTES sa{};
+    sa.nLength = sizeof(sa);
+    sa.bInheritHandle = TRUE;
+
+    HANDLE child_stdin_rd = nullptr;
+    HANDLE child_stdin_wr = nullptr;
+    HANDLE child_stdout_rd = nullptr;
+    HANDLE child_stdout_wr = nullptr;
+
+    if (!CreatePipe(&child_stdin_rd, &child_stdin_wr, &sa, 0)) {
+        return nlohmann::json({{"status", "error"}, {"error_message", "CreatePipe stdin failed"}}).dump();
+    }
+    SetHandleInformation(child_stdin_wr, HANDLE_FLAG_INHERIT, 0);
+
+    if (!CreatePipe(&child_stdout_rd, &child_stdout_wr, &sa, 0)) {
+        CloseHandle(child_stdin_rd);
+        CloseHandle(child_stdin_wr);
+        return nlohmann::json({{"status", "error"}, {"error_message", "CreatePipe stdout failed"}}).dump();
+    }
+    SetHandleInformation(child_stdout_rd, HANDLE_FLAG_INHERIT, 0);
+
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = child_stdin_rd;
+    si.hStdOutput = child_stdout_wr;
+    si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+
+    PROCESS_INFORMATION pi{};
+    std::wstring cmd = L"\"" + exe_path + L"\" --run-once";
+    BOOL ok = CreateProcessW(
+        exe_path.c_str(),
+        cmd.data(),
+        nullptr,
+        nullptr,
+        TRUE,
+        0,
+        nullptr,
+        nullptr,
+        &si,
+        &pi);
+
+    CloseHandle(child_stdin_rd);
+    CloseHandle(child_stdout_wr);
+
+    if (!ok) {
+        CloseHandle(child_stdin_wr);
+        CloseHandle(child_stdout_rd);
+        return nlohmann::json({{"status", "error"}, {"error_message", "CreateProcessA failed"}}).dump();
+    }
+
+    std::string payload = line + "\n";
+    size_t offset = 0;
+    while (offset < payload.size()) {
+        DWORD written = 0;
+        if (!WriteFile(
+                child_stdin_wr,
+                payload.data() + offset,
+                static_cast<DWORD>(payload.size() - offset),
+                &written,
+                nullptr) ||
+            written == 0) {
+            break;
+        }
+        offset += static_cast<size_t>(written);
+    }
+    CloseHandle(child_stdin_wr);
+
+    std::string result;
+    char buf[4096];
+    DWORD bytes_read = 0;
+    while (ReadFile(child_stdout_rd, buf, sizeof(buf), &bytes_read, nullptr) && bytes_read > 0) {
+        result.append(buf, static_cast<size_t>(bytes_read));
+    }
+    CloseHandle(child_stdout_rd);
+
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+
+    while (!result.empty() && (result.back() == '\n' || result.back() == '\r')) {
+        result.pop_back();
+    }
+    if (result.empty()) {
+        return nlohmann::json({{"status", "error"}, {"error_message", "worker child exited without output"}}).dump();
+    }
+    return result;
+}
+#else
+std::string run_isolated_posix(const std::string& line) {
+    int pipefd[2];
+    if (pipe(pipefd) != 0) {
+        return nlohmann::json({{"status", "error"}, {"error_message", "pipe() failed"}}).dump();
+    }
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return nlohmann::json({{"status", "error"}, {"error_message", "fork() failed"}}).dump();
+    }
+
+    if (pid == 0) {
+        close(pipefd[0]);
+        dup2(STDERR_FILENO, STDOUT_FILENO);
+        std::string out_str = execute_single_json(line);
+        const char* ptr = out_str.data();
+        size_t rem = out_str.size();
+        while (rem > 0) {
+            ssize_t w = write(pipefd[1], ptr, rem);
+            if (w <= 0) break;
+            ptr += w;
+            rem -= static_cast<size_t>(w);
+        }
+        close(pipefd[1]);
+        _exit(0);
+    }
+
+    close(pipefd[1]);
+    std::string result;
+    char buf[4096];
+    ssize_t n = 0;
+    while ((n = read(pipefd[0], buf, sizeof(buf))) > 0) {
+        result.append(buf, static_cast<size_t>(n));
+    }
+    close(pipefd[0]);
+    int status = 0;
+    waitpid(pid, &status, 0);
+
+    if (result.empty()) {
+        return nlohmann::json({{"status", "error"}, {"error_message", "worker child exited without output"}}).dump();
+    }
+    return result;
+}
+#endif
+
+}  // namespace
+
+// Process-isolated persistent worker (NDJSON-over-Pipe).
+// Each simulation executes inside a clean child process (POSIX fork / Win32 CreateProcess)
+// so sc_simcontext is never reused across runs, eliminating singleton state leaks and crashes.
+int sc_main(int argc, char* argv[]) {
     std::ios::sync_with_stdio(false);
+
+    if (argc >= 2 && std::string(argv[1]) == "--run-once") {
+        std::string line;
+        if (!std::getline(std::cin, line) || line.empty()) {
+            return 1;
+        }
+        std::cout << execute_single_json(line) << "\n" << std::flush;
+        return 0;
+    }
+
+#ifdef _WIN32
+    SetEnvironmentVariableA("SYSTEMC_DISABLE_COPYRIGHT_MESSAGE", "1");
+    wchar_t exe_buf[MAX_PATH];
+    DWORD len = GetModuleFileNameW(nullptr, exe_buf, MAX_PATH);
+    std::wstring self_exe(exe_buf, len > 0 ? len : 0);
+#endif
+
     std::string line;
     while (std::getline(std::cin, line)) {
         if (line.empty()) continue;
-
-        int pipefd[2];
-        if (pipe(pipefd) != 0) {
-            nlohmann::json err = {{"status", "error"}, {"error_message", "pipe() failed"}};
-            std::cout << err.dump() << "\n" << std::flush;
-            continue;
-        }
-
-        pid_t pid = fork();
-        if (pid < 0) {
-            close(pipefd[0]);
-            close(pipefd[1]);
-            nlohmann::json err = {{"status", "error"}, {"error_message", "fork() failed"}};
-            std::cout << err.dump() << "\n" << std::flush;
-            continue;
-        }
-
-        if (pid == 0) {
-            // Child process: run a single clean SystemC simulation
-            close(pipefd[0]);
-            dup2(STDERR_FILENO, STDOUT_FILENO);
-            std::string out_str;
-            try {
-                auto j = nlohmann::json::parse(line);
-                auto req = heterobus::parse_simulation_request(j);
-                auto res = heterobus::run_systemc_simulation(req);
-                out_str = res.dump();
-            } catch (const std::exception& ex) {
-                nlohmann::json err = {{"status", "error"}, {"error_message", ex.what()}};
-                out_str = err.dump();
-            }
-            const char* ptr = out_str.data();
-            size_t rem = out_str.size();
-            while (rem > 0) {
-                ssize_t w = write(pipefd[1], ptr, rem);
-                if (w <= 0) break;
-                ptr += w;
-                rem -= static_cast<size_t>(w);
-            }
-            close(pipefd[1]);
-            _exit(0);
-        } else {
-            // Parent process: read JSON result and reap child (0 zombies)
-            close(pipefd[1]);
-            std::string result;
-            char buf[4096];
-            ssize_t n = 0;
-            while ((n = read(pipefd[0], buf, sizeof(buf))) > 0) {
-                result.append(buf, static_cast<size_t>(n));
-            }
-            close(pipefd[0]);
-            int status = 0;
-            waitpid(pid, &status, 0);
-
-            if (result.empty()) {
-                nlohmann::json err = {
-                    {"status", "error"},
-                    {"error_message", "worker child exited without output"},
-                };
-                std::cout << err.dump() << "\n" << std::flush;
-            } else {
-                std::cout << result << "\n" << std::flush;
-            }
-        }
+#ifdef _WIN32
+        std::string out = run_isolated_win32(self_exe, line);
+#else
+        std::string out = run_isolated_posix(line);
+#endif
+        std::cout << out << "\n" << std::flush;
     }
     return 0;
 }

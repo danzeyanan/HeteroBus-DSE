@@ -1,9 +1,20 @@
 #include <gtest/gtest.h>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
 
 #include <cmath>
 #include <cstdlib>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -19,9 +30,86 @@ using namespace heterobus;
 
 namespace {
 
-// Helper: execute a SystemC simulation inside a clean forked child so multiple
-// SystemC GTest cases never collide on sc_simcontext.
+// Helper: execute a SystemC simulation inside an isolated child process
+// (POSIX fork / Win32 CreateProcess) so multiple SystemC GTest cases never collide on sc_simcontext.
 nlohmann::json run_sim_forked(const SimulationRequest& req) {
+#ifdef _WIN32
+    SetEnvironmentVariableA("SYSTEMC_DISABLE_COPYRIGHT_MESSAGE", "1");
+    wchar_t exe_buf[MAX_PATH];
+    DWORD exe_len = GetModuleFileNameW(nullptr, exe_buf, MAX_PATH);
+    std::wstring self_exe(exe_buf, exe_len > 0 ? exe_len : 0);
+
+    SECURITY_ATTRIBUTES sa{};
+    sa.nLength = sizeof(sa);
+    sa.bInheritHandle = TRUE;
+
+    HANDLE child_stdin_rd = nullptr;
+    HANDLE child_stdin_wr = nullptr;
+    HANDLE child_stdout_rd = nullptr;
+    HANDLE child_stdout_wr = nullptr;
+
+    EXPECT_TRUE(CreatePipe(&child_stdin_rd, &child_stdin_wr, &sa, 0));
+    SetHandleInformation(child_stdin_wr, HANDLE_FLAG_INHERIT, 0);
+    EXPECT_TRUE(CreatePipe(&child_stdout_rd, &child_stdout_wr, &sa, 0));
+    SetHandleInformation(child_stdout_rd, HANDLE_FLAG_INHERIT, 0);
+
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = child_stdin_rd;
+    si.hStdOutput = child_stdout_wr;
+    si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+
+    PROCESS_INFORMATION pi{};
+    std::wstring cmd = L"\"" + self_exe + L"\" --sim-worker";
+    BOOL ok = CreateProcessW(
+        self_exe.c_str(),
+        cmd.data(),
+        nullptr,
+        nullptr,
+        TRUE,
+        0,
+        nullptr,
+        nullptr,
+        &si,
+        &pi);
+    CloseHandle(child_stdin_rd);
+    CloseHandle(child_stdout_wr);
+    EXPECT_TRUE(ok);
+
+    std::string payload = heterobus::serialize_simulation_request(req).dump() + "\n";
+    size_t offset = 0;
+    while (offset < payload.size()) {
+        DWORD written = 0;
+        if (!WriteFile(
+                child_stdin_wr,
+                payload.data() + offset,
+                static_cast<DWORD>(payload.size() - offset),
+                &written,
+                nullptr) ||
+            written == 0) {
+            break;
+        }
+        offset += static_cast<size_t>(written);
+    }
+    CloseHandle(child_stdin_wr);
+
+    std::string out;
+    char buf[4096];
+    DWORD bytes_read = 0;
+    while (ReadFile(child_stdout_rd, buf, sizeof(buf), &bytes_read, nullptr) && bytes_read > 0) {
+        out.append(buf, static_cast<size_t>(bytes_read));
+    }
+    CloseHandle(child_stdout_rd);
+
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD exit_code = 1;
+    GetExitCodeProcess(pi.hProcess, &exit_code);
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    EXPECT_EQ(exit_code, 0u);
+    return nlohmann::json::parse(out);
+#else
     int pipefd[2];
     EXPECT_EQ(pipe(pipefd), 0);
     pid_t pid = fork();
@@ -48,6 +136,7 @@ nlohmann::json run_sim_forked(const SimulationRequest& req) {
     EXPECT_TRUE(WIFEXITED(st));
     EXPECT_EQ(WEXITSTATUS(st), 0);
     return nlohmann::json::parse(out);
+#endif
 }
 
 }  // namespace
@@ -391,6 +480,16 @@ TEST(QuadrantWallClockConservationTest, MultiOutstandingNeverInflatesWallTime) {
 }
 
 int sc_main(int argc, char* argv[]) {
+    if (argc >= 2 && std::string(argv[1]) == "--sim-worker") {
+        std::string line;
+        if (!std::getline(std::cin, line) || line.empty()) {
+            return 1;
+        }
+        auto req = heterobus::parse_simulation_request(nlohmann::json::parse(line));
+        auto res = heterobus::run_systemc_simulation(req);
+        std::cout << res.dump() << "\n" << std::flush;
+        return 0;
+    }
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }

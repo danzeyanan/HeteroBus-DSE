@@ -140,4 +140,107 @@ SimulationRequest parse_simulation_request(const nlohmann::json& j) {
     return req;
 }
 
+nlohmann::json serialize_simulation_request(const SimulationRequest& req) {
+    const auto& a = req.architecture;
+    nlohmann::json ja = {
+        {"topology", a.topology},
+        {"tlm_mode", a.tlm_mode},
+        {"bus_width_bits", a.bus_width_bits},
+        {"bus_freq_mhz", a.bus_freq_mhz},
+        {"split_rw_channels", a.split_rw_channels},
+        {"arbiter", a.arbiter},
+        {"arbiter_quantum_bytes", a.arbiter_quantum_bytes},
+        {"arbiter_aging_cycles", a.arbiter_aging_cycles},
+        {"ingress_fifo_depth", a.ingress_fifo_depth},
+        {"c_arb_cycles", a.c_arb_cycles},
+        {"c_addr_cycles", a.c_addr_cycles},
+        {"c_bresp_cycles", a.c_bresp_cycles},
+        {"max_burst_beats", a.max_burst_beats},
+        {"bridge",
+         {
+             {"local_width_bits", a.bridge.local_width_bits},
+             {"local_freq_mhz", a.bridge.local_freq_mhz},
+             {"cdc_sync_cycles", a.bridge.cdc_sync_cycles},
+             {"store_and_forward", a.bridge.store_and_forward},
+             {"local_masters", a.bridge.local_masters},
+         }},
+        {"masters", nlohmann::json::array()},
+        {"slaves", nlohmann::json::array()},
+    };
+    for (const auto& m : a.masters) {
+        ja["masters"].push_back({
+            {"id", m.id},
+            {"kind", m.kind},
+            {"priority", m.priority},
+            {"weight", m.weight},
+            {"qos", m.qos},
+            {"tdma_slot_cycles", m.tdma_slot_cycles},
+            {"max_outstanding", m.max_outstanding},
+            {"cim_macro",
+             {
+                 {"array_rows", m.cim_macro.array_rows},
+                 {"array_cols", m.cim_macro.array_cols},
+                 {"weight_bits", m.cim_macro.weight_bits},
+                 {"act_bits", m.cim_macro.act_bits},
+                 {"adc_cycles_per_step", m.cim_macro.adc_cycles_per_step},
+                 {"num_macros", m.cim_macro.num_macros},
+                 {"macro_freq_mhz", m.cim_macro.macro_freq_mhz},
+             }},
+        });
+    }
+    for (const auto& s : a.slaves) {
+        ja["slaves"].push_back({
+            {"id", s.id},
+            {"kind", s.kind},
+            {"base_addr", s.base_addr},
+            {"size_bytes", s.size_bytes},
+            {"read_latency_ns", s.read_latency_ns},
+            {"write_latency_ns", s.write_latency_ns},
+            {"num_banks", s.num_banks},
+            {"row_size_bytes", s.row_size_bytes},
+            {"page_policy", s.page_policy},
+            {"t_rp_ns", s.t_rp_ns},
+            {"t_rcd_ns", s.t_rcd_ns},
+            {"t_cas_ns", s.t_cas_ns},
+        });
+    }
+
+    nlohmann::json jtasks = nlohmann::json::array();
+    for (const auto& t : req.workload.tasks) {
+        nlohmann::json jt = {
+            {"id", t.id},
+            {"master_id", t.master_id},
+            {"slave_id", t.slave_id},
+            {"op", t.op},
+            {"base_addr", t.base_addr},
+            {"total_bytes", t.total_bytes},
+            {"compute_time_ns", t.compute_time_ns},
+            {"deps", t.deps},
+            {"tag", t.tag},
+        };
+        if (t.qos >= 0) {
+            jt["qos"] = t.qos;
+        }
+        jtasks.push_back(std::move(jt));
+    }
+
+    return nlohmann::json{
+        {"architecture", std::move(ja)},
+        {"workload", {{"name", req.workload.name}, {"tasks", std::move(jtasks)}}},
+        {"mapping",
+         {
+             {"master_overrides", req.mapping.master_overrides},
+             {"slave_overrides", req.mapping.slave_overrides},
+         }},
+        {"options",
+         {
+             {"trace_json_path", req.options.trace_json_path},
+             {"vcd_path", req.options.vcd_path},
+             {"quantum_ns", req.options.quantum_ns},
+             {"record_tx_details", req.options.record_tx_details},
+             {"max_tx_details", req.options.max_tx_details},
+         }},
+    };
+}
+
 }  // namespace heterobus

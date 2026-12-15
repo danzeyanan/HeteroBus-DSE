@@ -19,6 +19,7 @@ __pycache__/
 
 # Local compiled SystemC toolchain & CMake build dirs
 .local/
+bin/
 build/
 build_release/
 CMakeFiles/

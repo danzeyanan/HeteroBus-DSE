@@ -15,13 +15,24 @@ from heterobus.schemas.result import SimulationResult
 
 
 def find_worker_binary(project_root: Path | None = None) -> Path:
+    env_override = os.environ.get("HETEROBUS_WORKER_BIN")
+    if env_override:
+        p = Path(env_override)
+        if p.is_file():
+            return p
+
     root = project_root or Path(__file__).resolve().parents[3]
-    candidates = [
-        root / "build_release" / "heterobus_sc_worker",
-        root / "build" / "heterobus_sc_worker",
+    names = ["heterobus_sc_worker.exe", "heterobus_sc_worker"] if os.name == "nt" else ["heterobus_sc_worker"]
+    search_dirs = [
+        root / "bin",
+        root / "build_release",
+        root / "build_release" / "Release",
+        root / "build",
+        root / "build" / "Release",
     ]
+    candidates = [d / name for d in search_dirs for name in names]
     for c in candidates:
-        if c.exists() and os.access(c, os.X_OK):
+        if c.is_file() and (os.name == "nt" or os.access(c, os.X_OK)):
             return c
     raise FileNotFoundError(
         f"heterobus_sc_worker binary not found in {[str(c) for c in candidates]}"

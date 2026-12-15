@@ -1,6 +1,13 @@
 # HeteroBus-DSE：基于事务级仿真的异构芯片总线架构设计空间探索
 
-**C++17 Accellera SystemC 3.0.1 TLM-2.0 × Python 混合智能异构互连设计空间探索（DSE）平台**（2026–2027 届本科毕业设计完整交付包）。
+[![CI & Dual-Platform Release](https://github.com/danzeyanan/HeteroBus-DSE/actions/workflows/ci-and-release.yml/badge.svg)](https://github.com/danzeyanan/HeteroBus-DSE/actions/workflows/ci-and-release.yml)
+
+**C++17 Accellera SystemC 3.0.1 TLM-2.0 × Python 混合智能异构互连设计空间探索（DSE）平台**（2026–2027 届本科毕业设计完整交付包，支持 **Linux x86_64** 与 **Windows x86_64** 双平台原生运行）。
+
+## 跨平台发布（GitHub Releases）
+
+* **Linux x86_64 版（`*-linux-x64`）**：基于 Accellera SystemC 3.0.1 **QuickThreads** 用户态纤程 + POSIX `fork()` 零拷贝隔离执行池，面向高吞吐全量 DSE 消融与学术复现，附完整论文、PPT、演示视频与审校清单。
+* **Windows x86_64 版（`*-win64`）**：基于 MSVC 静态链接 Accellera SystemC 3.0.1 **WinFiber** + Win32 `CreateProcessW` 匿名管道隔离池，内置自包含 `.exe`（`heterobus_sc_worker.exe`、`heterobus_sc_cli.exe`、`heterobus_tests.exe`），解压即用无需手动编译 SystemC。
 
 ## 仓库目录结构
 
