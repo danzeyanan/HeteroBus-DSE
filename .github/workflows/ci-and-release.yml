@@ -18,6 +18,7 @@ permissions:
 
 env:
   PYTHONIOENCODING: "utf-8"
+  PYTHONUTF8: "1"
 
 jobs:
   build-and-test-linux:
@@ -119,11 +120,12 @@ jobs:
         working-directory: 04_完整代码与实验数据/heterobus_dse
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force -Path "bin" | Out-Null
           Copy-Item "C:\hb_build\heterobus_sc_worker.exe" "bin\"
           Copy-Item "C:\hb_build\heterobus_sc_cli.exe" "bin\"
           Copy-Item "C:\hb_build\heterobus_tests.exe" "bin\"
-          pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[dev]"
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu ".[dev]"
           python -m heterobus.cli doctor
           pytest -v
           python scripts/verify_rebuttal_evidence.py
