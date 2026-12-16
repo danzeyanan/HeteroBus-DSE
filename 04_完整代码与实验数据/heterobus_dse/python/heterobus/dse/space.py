@@ -48,18 +48,6 @@ class DesignPoint:
             self.split_rw_channels,
         )
 
-    def to_unit_vector(self) -> list[float]:
-        return [
-            TOPOLOGIES.index(self.topology) / float(len(TOPOLOGIES) - 1),
-            ARBITERS.index(self.arbiter) / float(len(ARBITERS) - 1),
-            BUS_WIDTHS.index(self.bus_width_bits) / float(len(BUS_WIDTHS) - 1),
-            BUS_FREQS.index(self.bus_freq_mhz) / float(len(BUS_FREQS) - 1),
-            MAX_BURSTS.index(self.max_burst_beats) / float(len(MAX_BURSTS) - 1),
-            FIFO_DEPTHS.index(self.ingress_fifo_depth) / float(len(FIFO_DEPTHS) - 1),
-            CIM_MACROS.index(self.cim_num_macros) / float(len(CIM_MACROS) - 1),
-            1.0 if self.split_rw_channels else 0.0,
-        ]
-
     def to_mixed_vector(self) -> list[float]:
         """One-hot categorical (topology + arbiter) + normalized ordinal coordinates (15 dims)."""
         topo_oh = [1.0 if t == self.topology else 0.0 for t in TOPOLOGIES]
@@ -73,29 +61,6 @@ class DesignPoint:
             1.0 if self.split_rw_channels else 0.0,
         ]
         return topo_oh + arb_oh + rest
-
-    @staticmethod
-    def from_mixed_vector(vec: list[float]) -> DesignPoint:
-        def _pick(seq: tuple[Any, ...], v: float) -> Any:
-            clamped = max(0.0, min(1.0, float(v)))
-            idx = round(clamped * (len(seq) - 1))
-            return seq[idx]
-
-        n_t = len(TOPOLOGIES)
-        n_a = len(ARBITERS)
-        topo_idx = max(range(n_t), key=lambda i: vec[i])
-        arb_idx = max(range(n_a), key=lambda i: vec[n_t + i])
-        off = n_t + n_a
-        return DesignPoint(
-            topology=TOPOLOGIES[topo_idx],
-            arbiter=ARBITERS[arb_idx],
-            bus_width_bits=int(_pick(BUS_WIDTHS, vec[off])),
-            bus_freq_mhz=float(_pick(BUS_FREQS, vec[off + 1])),
-            max_burst_beats=int(_pick(MAX_BURSTS, vec[off + 2])),
-            ingress_fifo_depth=int(_pick(FIFO_DEPTHS, vec[off + 3])),
-            cim_num_macros=int(_pick(CIM_MACROS, vec[off + 4])),
-            split_rw_channels=bool(vec[off + 5] >= 0.5),
-        )
 
     @staticmethod
     def from_unit_vector(vec: list[float]) -> DesignPoint:

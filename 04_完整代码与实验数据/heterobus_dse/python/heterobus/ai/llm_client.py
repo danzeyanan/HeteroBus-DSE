@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -13,6 +15,44 @@ from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
+
+_REPLAY_CACHE_LOCK = threading.Lock()
+
+
+def _parse_retry_after_s(headers: Any) -> float | None:
+    if headers is None:
+        return None
+    raw = headers.get("Retry-After")
+    if raw is None:
+        return None
+    try:
+        val = float(str(raw).strip())
+    except (ValueError, TypeError):
+        return None
+    return max(0.5, min(30.0, val))
+
+
+def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as tmp:
+            tmp_path = Path(tmp.name)
+            tmp.write(data)
+            tmp.flush()
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
 
 
 class ReplayEntry(BaseModel):
@@ -86,6 +126,25 @@ class LLMClient:
             self.offline_mode = True
         else:
             self.offline_mode = not (bool(self.base_url) and bool(self.api_key) and bool(self.model))
+
+    @staticmethod
+    def merge_replay_cache(cache_path: Path, new_entries: dict[str, dict[str, Any]]) -> None:
+        """Thread-safely validate and atomically merge new live replay entries into cache_path."""
+        if not new_entries:
+            return
+        validated = {
+            str(k): ReplayEntry.model_validate(v).model_dump()
+            for k, v in new_entries.items()
+        }
+        with _REPLAY_CACHE_LOCK:
+            existing: dict[str, Any] = {}
+            if cache_path.exists():
+                raw = json.loads(cache_path.read_text(encoding="utf-8"))
+                if not isinstance(raw, dict):
+                    raise ValueError(f"Replay cache must be a JSON object: {cache_path}")
+                existing = raw
+            existing.update(validated)
+            _atomic_write_json(cache_path, existing)
 
     @property
     def mode(self) -> str:
@@ -251,12 +310,33 @@ class LLMClient:
                     body = json.loads(resp.read().decode("utf-8"))
                 lat_ms = (time.perf_counter() - t0) * 1000.0
                 break
-            except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as ex:
+            except urllib.error.HTTPError as ex:
+                last_err = ex
+                retryable = ex.code in (408, 429) or ex.code >= 500
+                if not retryable:
+                    detail = ""
+                    try:
+                        detail = ex.read().decode("utf-8", errors="replace")[:300]
+                    except OSError:
+                        detail = str(ex)
+                    raise RuntimeError(
+                        f"Live LLM API non-retryable HTTP {ex.code}: {detail}"
+                    ) from ex
+                if attempt < 2:
+                    delay = _parse_retry_after_s(ex.headers)
+                    time.sleep(delay if delay is not None else 1.5 * (2**attempt))
+                else:
+                    raise RuntimeError(
+                        f"Live LLM API request failed after 3 attempts: {ex}"
+                    ) from ex
+            except (urllib.error.URLError, TimeoutError) as ex:
                 last_err = ex
                 if attempt < 2:
-                    time.sleep(1.5 * (attempt + 1))
+                    time.sleep(1.5 * (2**attempt))
                 else:
-                    raise RuntimeError(f"Live LLM API request failed after 3 attempts: {ex}") from ex
+                    raise RuntimeError(
+                        f"Live LLM API request failed after 3 attempts: {ex}"
+                    ) from ex
 
         if body is None:
             raise RuntimeError(f"Empty response from LLM API: {last_err}")
@@ -322,13 +402,16 @@ class LLMClient:
         )
 
         if self.replay_cache_path is not None:
-            self._replay_map[key] = entry
-            self.replay_cache_path.parent.mkdir(parents=True, exist_ok=True)
-            serialized = {k: v.model_dump() for k, v in self._replay_map.items()}
-            self.replay_cache_path.write_text(
-                json.dumps(serialized, indent=2, ensure_ascii=False) + "\n",
-                encoding="utf-8",
-            )
+            with _REPLAY_CACHE_LOCK:
+                self._replay_map[key] = entry
+                existing: dict[str, Any] = {}
+                if self.replay_cache_path.exists():
+                    raw = json.loads(self.replay_cache_path.read_text(encoding="utf-8"))
+                    if isinstance(raw, dict):
+                        existing = raw
+                for k_map, v_map in self._replay_map.items():
+                    existing[k_map] = v_map.model_dump()
+                _atomic_write_json(self.replay_cache_path, existing)
         return parsed
 
     def chat_json(

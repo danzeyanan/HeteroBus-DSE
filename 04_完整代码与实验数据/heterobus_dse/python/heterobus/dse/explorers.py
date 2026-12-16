@@ -200,93 +200,97 @@ def run_botorch_qnehvi_explorer(
     n_init: int = 8,
 ) -> list[EvalRecord]:
     """Real BoTorch SingleTaskGP + qLogNEHVI over mixed one-hot discrete candidates."""
+    prev_threads = torch.get_num_threads()
     torch.set_num_threads(1)
-    torch.manual_seed(seed)
-    np.random.seed(seed)
+    try:
+        with torch.random.fork_rng(devices=[]):
+            torch.manual_seed(seed)
 
-    records: list[EvalRecord] = []
-    observed_keys: set[tuple[Any, ...]] = set()
-    n_init_eff = min(n_init, budget)
-    sampler = qmc.Sobol(d=8, scramble=True, seed=seed)
-    n_pow2 = 1
-    while n_pow2 < n_init_eff:
-        n_pow2 *= 2
-    init_x = sampler.random(n_pow2)[:n_init_eff]
+            records: list[EvalRecord] = []
+            observed_keys: set[tuple[Any, ...]] = set()
+            n_init_eff = min(n_init, budget)
+            sampler = qmc.Sobol(d=8, scramble=True, seed=seed)
+            n_pow2 = 1
+            while n_pow2 < n_init_eff:
+                n_pow2 *= 2
+            init_x = sampler.random(n_pow2)[:n_init_eff]
 
-    train_x_list: list[list[float]] = []
+            train_x_list: list[list[float]] = []
 
-    init_dps = [DesignPoint.from_unit_vector([float(v) for v in row]) for row in init_x]
-    for rec in evaluator.evaluate_batch(init_dps):
-        records.append(rec)
-        observed_keys.add(rec.design.key())
-        train_x_list.append(rec.design.to_mixed_vector())
+            init_dps = [DesignPoint.from_unit_vector([float(v) for v in row]) for row in init_x]
+            for rec in evaluator.evaluate_batch(init_dps):
+                records.append(rec)
+                observed_keys.add(rec.design.key())
+                train_x_list.append(rec.design.to_mixed_vector())
 
-    # Pre-generate a deterministic discrete candidate pool from the true mixed space
-    pool_sampler = qmc.Sobol(d=8, scramble=True, seed=seed + 997)
-    pool_raw = pool_sampler.random(512)
-    pool_dps: list[DesignPoint] = []
-    pool_seen: set[tuple[Any, ...]] = set()
-    for row in pool_raw:
-        dp = DesignPoint.from_unit_vector([float(v) for v in row])
-        k = dp.key()
-        if k not in pool_seen:
-            pool_seen.add(k)
-            pool_dps.append(dp)
+            # Pre-generate a deterministic discrete candidate pool from the true mixed space
+            pool_sampler = qmc.Sobol(d=8, scramble=True, seed=seed + 997)
+            pool_raw = pool_sampler.random(512)
+            pool_dps: list[DesignPoint] = []
+            pool_seen: set[tuple[Any, ...]] = set()
+            for row in pool_raw:
+                dp = DesignPoint.from_unit_vector([float(v) for v in row])
+                k = dp.key()
+                if k not in pool_seen:
+                    pool_seen.add(k)
+                    pool_dps.append(dp)
 
-    ref_point = torch.tensor([-0.1, -0.1, -0.1], dtype=torch.double)
-    batch_q = 8
-    while len(records) < budget:
-        cur_q = min(batch_q, budget - len(records))
-        train_x = torch.tensor(train_x_list, dtype=torch.double)
+            ref_point = torch.tensor([-0.1, -0.1, -0.1], dtype=torch.double)
+            batch_q = 8
+            while len(records) < budget:
+                cur_q = min(batch_q, budget - len(records))
+                train_x = torch.tensor(train_x_list, dtype=torch.double)
 
-        # Empirical min-max normalization over observed records (no arbitrary truncation)
-        tps = [r.throughput_gbps for r in records]
-        costs = [r.normalized_cost for r in records]
-        lats = [r.cpu_p99_ns for r in records]
-        tp_lo, tp_hi = min(tps), max(max(tps), min(tps) + 1e-6)
-        c_lo, c_hi = min(costs), max(max(costs), min(costs) + 1e-6)
-        l_lo, l_hi = min(lats), max(max(lats), min(lats) + 1e-6)
-        train_y = torch.tensor(
-            [
-                [
-                    (r.throughput_gbps - tp_lo) / (tp_hi - tp_lo),
-                    1.0 - (r.normalized_cost - c_lo) / (c_hi - c_lo),
-                    1.0 - (r.cpu_p99_ns - l_lo) / (l_hi - l_lo),
-                ]
-                for r in records
-            ],
-            dtype=torch.double,
-        )
+                # Empirical min-max normalization over observed records (no arbitrary truncation)
+                tps = [r.throughput_gbps for r in records]
+                costs = [r.normalized_cost for r in records]
+                lats = [r.cpu_p99_ns for r in records]
+                tp_lo, tp_hi = min(tps), max(max(tps), min(tps) + 1e-6)
+                c_lo, c_hi = min(costs), max(max(costs), min(costs) + 1e-6)
+                l_lo, l_hi = min(lats), max(max(lats), min(lats) + 1e-6)
+                train_y = torch.tensor(
+                    [
+                        [
+                            (r.throughput_gbps - tp_lo) / (tp_hi - tp_lo),
+                            1.0 - (r.normalized_cost - c_lo) / (c_hi - c_lo),
+                            1.0 - (r.cpu_p99_ns - l_lo) / (l_hi - l_lo),
+                        ]
+                        for r in records
+                    ],
+                    dtype=torch.double,
+                )
 
-        unseen_dps = [dp for dp in pool_dps if dp.key() not in observed_keys][:256]
-        if len(unseen_dps) < cur_q:
-            unseen_dps = pool_dps[: max(cur_q, 64)]
-        cand_tensor = torch.tensor(
-            [dp.to_mixed_vector() for dp in unseen_dps],
-            dtype=torch.double,
-        ).unsqueeze(1)
+                unseen_dps = [dp for dp in pool_dps if dp.key() not in observed_keys][:256]
+                if len(unseen_dps) < cur_q:
+                    unseen_dps = pool_dps[: max(cur_q, 64)]
+                cand_tensor = torch.tensor(
+                    [dp.to_mixed_vector() for dp in unseen_dps],
+                    dtype=torch.double,
+                ).unsqueeze(1)
 
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            model = SingleTaskGP(train_x, train_y)
-            mll = ExactMarginalLogLikelihood(model.likelihood, model)
-            fit_gpytorch_mll(mll, optimizer_kwargs={"options": {"maxiter": 25}})
-            mc_sampler = SobolQMCNormalSampler(sample_shape=torch.Size([16]))
-            acq = qLogNoisyExpectedHypervolumeImprovement(
-                model=model,
-                ref_point=ref_point,
-                X_baseline=train_x,
-                prune_baseline=True,
-                sampler=mc_sampler,
-            )
-            with torch.no_grad():
-                scores = acq(cand_tensor).detach().cpu().numpy()
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    model = SingleTaskGP(train_x, train_y)
+                    mll = ExactMarginalLogLikelihood(model.likelihood, model)
+                    fit_gpytorch_mll(mll, optimizer_kwargs={"options": {"maxiter": 25}})
+                    mc_sampler = SobolQMCNormalSampler(sample_shape=torch.Size([16]))
+                    acq = qLogNoisyExpectedHypervolumeImprovement(
+                        model=model,
+                        ref_point=ref_point,
+                        X_baseline=train_x,
+                        prune_baseline=True,
+                        sampler=mc_sampler,
+                    )
+                    with torch.no_grad():
+                        scores = acq(cand_tensor).detach().cpu().numpy()
 
-        top_indices = np.argsort(-scores)[:cur_q]
-        batch_dps = [unseen_dps[int(idx)] for idx in top_indices]
-        for rec in evaluator.evaluate_batch(batch_dps):
-            records.append(rec)
-            observed_keys.add(rec.design.key())
-            train_x_list.append(rec.design.to_mixed_vector())
+                top_indices = np.argsort(-scores)[:cur_q]
+                batch_dps = [unseen_dps[int(idx)] for idx in top_indices]
+                for rec in evaluator.evaluate_batch(batch_dps):
+                    records.append(rec)
+                    observed_keys.add(rec.design.key())
+                    train_x_list.append(rec.design.to_mixed_vector())
 
-    return records
+            return records
+    finally:
+        torch.set_num_threads(prev_threads)

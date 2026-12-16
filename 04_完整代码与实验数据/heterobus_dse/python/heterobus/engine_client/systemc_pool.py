@@ -27,6 +27,14 @@ class ProtocolDesyncError(RuntimeError):
     """Raised when worker response request_id mismatches the dispatched request."""
 
 
+def default_worker_count(cap: int = 4) -> int:
+    """Resolve default SystemC worker count from HETEROBUS_WORKERS or capped CPU count."""
+    env_workers = os.environ.get("HETEROBUS_WORKERS", "").strip()
+    if env_workers.isdigit() and int(env_workers) > 0:
+        return int(env_workers)
+    return max(1, min(cap, os.cpu_count() or 2))
+
+
 def find_worker_binary(project_root: Path | None = None) -> Path:
     env_override = os.environ.get("HETEROBUS_WORKER_BIN")
     if env_override:
@@ -199,10 +207,11 @@ class PersistentSystemCPool:
         timeout_s: float = 30.0,
     ) -> None:
         self.binary_path = binary_path or find_worker_binary()
-        self.num_workers = max(1, num_workers or (os.cpu_count() or 2))
+        self.num_workers = max(1, num_workers) if num_workers is not None else default_worker_count()
         self.timeout_s = timeout_s
         self._pool: queue.Queue[_WorkerHandle] = queue.Queue()
         self._handles: list[_WorkerHandle] = []
+        self._executor: ThreadPoolExecutor | None = ThreadPoolExecutor(max_workers=self.num_workers)
         self._time_lock = threading.Lock()
         self.total_sim_wall_s: float = 0.0
         self.total_runs: int = 0
@@ -244,10 +253,14 @@ class PersistentSystemCPool:
     def run_batch(self, requests: list[SimulationRequest]) -> list[SimulationResult]:
         if len(requests) <= 1:
             return [self.run(r) for r in requests]
-        with ThreadPoolExecutor(max_workers=self.num_workers) as ex:
-            return list(ex.map(self.run, requests))
+        if self._executor is None:
+            raise RuntimeError("PersistentSystemCPool is closed")
+        return list(self._executor.map(self.run, requests))
 
     def close(self) -> None:
+        if self._executor is not None:
+            self._executor.shutdown(wait=True)
+            self._executor = None
         for h in self._handles:
             h.close()
         self._handles.clear()

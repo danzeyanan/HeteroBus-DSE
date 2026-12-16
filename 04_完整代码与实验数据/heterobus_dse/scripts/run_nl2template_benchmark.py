@@ -37,9 +37,6 @@ def main() -> None:
 
     worker_path = find_worker_binary(root)
     sessions_dir.mkdir(parents=True, exist_ok=True)
-    nl_session_path = sessions_dir / "nl2template_50cases.jsonl"
-    if not use_replay and nl_session_path.exists():
-        nl_session_path.unlink()
 
     def _run_case(case: dict[str, Any], pool: PersistentSystemCPool) -> tuple[dict[str, Any], dict[str, Any], dict[str, dict[str, Any]]]:
         cid = str(case["id"])
@@ -106,7 +103,7 @@ def main() -> None:
     api_models: set[str] = set()
     merged_replay: dict[str, dict[str, Any]] = {}
 
-    with PersistentSystemCPool(num_workers=4, binary_path=worker_path) as pool:
+    with PersistentSystemCPool(binary_path=worker_path) as pool:
         if use_replay:
             outputs = [_run_case(c, pool) for c in cases]
         else:
@@ -142,13 +139,7 @@ def main() -> None:
             api_models.add(str(m))
         merged_replay.update(l_rep)
 
-    if merged_replay:
-        existing_cache: dict[str, Any] = {}
-        if cache_path.exists():
-            existing_cache = json.loads(cache_path.read_text(encoding="utf-8"))
-        existing_cache.update(merged_replay)
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        cache_path.write_text(json.dumps(existing_cache, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    LLMClient.merge_replay_cache(cache_path, merged_replay)
 
     n = len(cases)
     hit_rate = round(tot_cached_tok / tot_p_tok, 4) if tot_p_tok > 0 else 0.0

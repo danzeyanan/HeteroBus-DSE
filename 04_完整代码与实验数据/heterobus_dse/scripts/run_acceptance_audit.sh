@@ -17,13 +17,15 @@ cmake -B build_release -G Ninja -DCMAKE_BUILD_TYPE=Release -DHETEROBUS_ENABLE_AS
 cmake --build build_release --target heterobus_sc_worker heterobus_sc_cli -j"$(nproc)"
 
 echo "=== [3/5] Running Ruff Lint Gate ==="
-ruff check python/ tests/
+ruff check python/ tests/ tools/ scripts/
 
 echo "=== [4/5] Running Mypy Strict Type-Check Gate ==="
 mypy --strict python/heterobus/
 
-echo "=== [5/5] Running Pytest + Hypothesis + heterobus doctor ==="
+echo "=== [5/5] Running Pytest + Fabrication/Claims Audit + heterobus doctor ==="
 pytest tests/ -v --tb=short
+python tools/forbid_fabrication.py
+python tools/check_claims.py
 heterobus doctor
 
 echo "=== ALL ACCEPTANCE AUDIT GATES PASSED (EXIT 0) ==="

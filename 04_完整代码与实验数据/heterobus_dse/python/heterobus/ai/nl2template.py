@@ -61,12 +61,6 @@ NL2TEMPLATE_SYSTEM_PROMPT = (
     "Return ONLY valid compact JSON."
 )
 
-NL2TEMPLATE_REPAIR_SYSTEM_PROMPT = (
-    "You are an expert SoC architect repairing an invalid HeteroBus-DSE v2 SimulationRequest JSON. "
-    "Fix ALL Pydantic ValidationError invariant violations while preserving the user's valid constraints. "
-    "Return ONLY the corrected JSON object."
-)
-
 
 def _format_compact_validation_errors(err: ValidationError) -> str:
     """Format Pydantic ValidationError without full input echoes or doc URLs."""

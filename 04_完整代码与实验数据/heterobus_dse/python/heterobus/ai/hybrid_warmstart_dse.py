@@ -91,40 +91,6 @@ def _format_diag_compact(diag: BottleneckDiagnosis) -> str:
     )
 
 
-def build_proposer_critic_prompt(
-    diag: BottleneckDiagnosis,
-    history: list[EvalRecord],
-    step: int,
-    seed: int = 0,
-    workload_label: str = "",
-) -> str:
-    """Build compact cache-friendly prompt summarizing 6-state trace attribution & history."""
-    rows = "\n".join(_format_eval_csv_row(r) for r in history[-8:])
-    return (
-        f"Workload:{workload_label}\n"
-        f"Cols:{_CSV_HEADER}\n"
-        f"History:\n{rows}\n"
-        f"Diag:{_format_diag_compact(diag)}\n"
-        f"Count:{len(history)},Step:{step},Seed:{seed}"
-    )
-
-
-def build_blackbox_prompt(
-    history: list[EvalRecord],
-    step: int,
-    seed: int = 0,
-    workload_label: str = "",
-) -> str:
-    """Build compact scalar-only prompt without internal SystemC trace attribution."""
-    rows = "\n".join(_format_eval_csv_row(r) for r in history[-8:])
-    return (
-        f"Workload:{workload_label}\n"
-        f"Cols:{_CSV_HEADER}\n"
-        f"History:\n{rows}\n"
-        f"Count:{len(history)},Step:{step},Seed:{seed}"
-    )
-
-
 def _parse_llm_design_point(raw: dict[str, Any]) -> DesignPoint | None:
     """Validate and snap an LLM JSON proposal into the legal discrete DesignPoint space."""
     try:

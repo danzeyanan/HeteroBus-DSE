@@ -495,20 +495,13 @@ def main() -> None:
     cost_weights = load_cost_weights(root / "configs" / "calibration" / "default_cost_weights.yaml")
 
     def _update_replay_cache(new_entries: dict[str, dict[str, Any]]) -> None:
-        if not new_entries:
-            return
-        existing: dict[str, Any] = {}
-        if cache_path.exists():
-            existing = json.loads(cache_path.read_text(encoding="utf-8"))
-        existing.update(new_entries)
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        cache_path.write_text(json.dumps(existing, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        LLMClient.merge_replay_cache(cache_path, new_entries)
 
     if args.workload in ("llm", "all"):
         raw_llm = yaml.safe_load((root / "configs" / "templates" / "03_edge_llm_decode" / "template.yaml").read_text(encoding="utf-8"))
         arch_llm = ArchitectureSpec.model_validate(raw_llm["architecture"])
         layers_llm = load_nn_layers(root / raw_llm["nn_layers_file"])
-        with PersistentSystemCPool(num_workers=4, binary_path=worker_path) as pool:
+        with PersistentSystemCPool(binary_path=worker_path) as pool:
             llm_res, llm_camp, llm_mans, llm_rep = _run_workload_campaign(
                 root, worker_path, "edge_llm_decode", "Edge-LLM Decode (TinyLlama)",
                 arch_llm, layers_llm, cost_weights, pool, cache_path, sessions_dir,
@@ -528,7 +521,7 @@ def main() -> None:
         raw_vis = yaml.safe_load((root / "configs" / "templates" / "02_edge_vision_resnet" / "template.yaml").read_text(encoding="utf-8"))
         arch_vis = ArchitectureSpec.model_validate(raw_vis["architecture"])
         layers_vis = load_nn_layers(root / raw_vis["nn_layers_file"])
-        with PersistentSystemCPool(num_workers=4, binary_path=worker_path) as pool:
+        with PersistentSystemCPool(binary_path=worker_path) as pool:
             vis_res, _, vis_mans, vis_rep = _run_workload_campaign(
                 root, worker_path, "edge_vision_resnet18", "Edge-Vision CNN (ResNet-18)",
                 arch_vis, layers_vis, cost_weights, pool, cache_path, sessions_dir,

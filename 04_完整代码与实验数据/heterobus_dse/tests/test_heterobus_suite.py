@@ -798,3 +798,166 @@ def test_nl2template_multiturn_same_system_and_bridge_prompt() -> None:
     assert mock.seen_messages[0][0]["content"] == mock.seen_messages[1][0]["content"] == NL2TEMPLATE_SYSTEM_PROMPT
     assert "errors.pydantic.dev" not in mock.seen_messages[1][3]["content"]
 
+
+def test_llm_client_http_retry_and_atomic_replay_merge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify non-retryable 4xx fails fast, 429 honors Retry-After, and merge_replay_cache writes atomically."""
+    import io
+    import json
+    import time
+    import urllib.error
+    import urllib.request
+    from email.message import Message
+
+    from heterobus.ai.llm_client import LLMClient
+
+    sleep_calls: list[float] = []
+    monkeypatch.setattr(time, "sleep", lambda s: sleep_calls.append(float(s)))
+
+    attempts_401 = 0
+
+    def _raise_401(req: object, timeout: float = 0.0) -> object:
+        nonlocal attempts_401
+        attempts_401 += 1
+        raise urllib.error.HTTPError(
+            "https://example.invalid/v1/chat/completions",
+            401,
+            "Unauthorized",
+            Message(),
+            io.BytesIO(b'{"error":"bad key"}'),
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _raise_401)
+    c401 = LLMClient(
+        base_url="https://example.invalid/v1",
+        api_key="bad",
+        model="test-model",
+        offline_mode=False,
+    )
+    with pytest.raises(RuntimeError, match="non-retryable HTTP 401"):
+        c401.chat_json("sys", "usr")
+    assert attempts_401 == 1
+    assert sleep_calls == []
+
+    attempts_429 = 0
+
+    class _FakeResp:
+        def __init__(self, body: dict[str, object]) -> None:
+            self._data = json.dumps(body).encode("utf-8")
+
+        def read(self) -> bytes:
+            return self._data
+
+        def __enter__(self) -> _FakeResp:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    def _retry_429_then_ok(req: object, timeout: float = 0.0) -> object:
+        nonlocal attempts_429
+        attempts_429 += 1
+        if attempts_429 == 1:
+            hdrs = Message()
+            hdrs["Retry-After"] = "0.5"
+            raise urllib.error.HTTPError(
+                "https://example.invalid/v1/chat/completions",
+                429,
+                "Too Many Requests",
+                hdrs,
+                io.BytesIO(b"rate limited"),
+            )
+        return _FakeResp(
+            {
+                "model": "test-model-v1",
+                "choices": [{"message": {"content": '{"ok": true}'}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            }
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _retry_429_then_ok)
+    c429 = LLMClient(
+        base_url="https://example.invalid/v1",
+        api_key="ok",
+        model="test-model",
+        offline_mode=False,
+    )
+    res = c429.chat_json("sys", "usr")
+    assert res == {"ok": True}
+    assert attempts_429 == 2
+    assert sleep_calls == [0.5]
+
+    cache_file = tmp_path / "replay_cache.json"
+    entry_a = {
+        "source": "live",
+        "api_model_id": "m1",
+        "recorded_at": "2026-12-16T00:00:00Z",
+        "request_sha256": "a" * 64,
+        "raw_response": {"x": 1},
+        "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+        "latency_ms": 10.0,
+    }
+    entry_b = {
+        "source": "live",
+        "api_model_id": "m1",
+        "recorded_at": "2026-12-16T00:00:01Z",
+        "request_sha256": "b" * 64,
+        "raw_response": {"x": 2},
+        "usage": {"prompt_tokens": 2, "completion_tokens": 2},
+        "latency_ms": 12.0,
+    }
+    LLMClient.merge_replay_cache(cache_file, {"k1": entry_a})
+    LLMClient.merge_replay_cache(cache_file, {"k2": entry_b})
+    merged = json.loads(cache_file.read_text(encoding="utf-8"))
+    assert set(merged.keys()) == {"k1", "k2"}
+    assert [p.name for p in tmp_path.iterdir()] == ["replay_cache.json"]
+
+
+def test_worker_pool_env_default_and_executor_reuse(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify default_worker_count respects HETEROBUS_WORKERS and PersistentSystemCPool reuses executor."""
+    from heterobus.engine_client.systemc_pool import default_worker_count
+
+    monkeypatch.setenv("HETEROBUS_WORKERS", "3")
+    assert default_worker_count() == 3
+    monkeypatch.delenv("HETEROBUS_WORKERS", raising=False)
+    assert 1 <= default_worker_count() <= 4
+
+    arch, wl = _load_tpl("configs/templates/01_minimal_sanity/template.yaml")
+    req = SimulationRequest(architecture=arch, workload=wl)
+    with PersistentSystemCPool(num_workers=2) as pool:
+        exec_before = pool._executor
+        assert exec_before is not None
+        res1 = pool.run_batch([req, req])
+        res2 = pool.run_batch([req, req])
+        assert len(res1) == 2 and len(res2) == 2
+        assert pool._executor is exec_before
+    assert pool._executor is None
+
+
+def test_botorch_does_not_leak_global_rng_or_threads() -> None:
+    """Verify run_botorch_qnehvi_explorer restores torch thread count and leaves global RNG untouched."""
+    import numpy as np
+    import torch
+
+    arch, wl = _load_tpl("configs/templates/01_minimal_sanity/template.yaml")
+    orig_threads = torch.get_num_threads()
+    torch.set_num_threads(2)
+    try:
+        prev_threads = torch.get_num_threads()
+        np.random.seed(12345)
+        np_state_before = np.random.get_state()
+        torch.manual_seed(67890)
+        torch_state_before = torch.get_rng_state()
+
+        with PersistentSystemCPool(num_workers=1) as pool:
+            ev = DseEvaluator(base_arch=arch, pool=pool, fixed_workload=wl)
+            recs = run_botorch_qnehvi_explorer(ev, budget=4, seed=11, n_init=2)
+        assert len(recs) == 4
+        assert torch.get_num_threads() == prev_threads
+        assert np.array_equal(np.random.get_state()[1], np_state_before[1])
+        assert torch.equal(torch.get_rng_state(), torch_state_before)
+    finally:
+        torch.set_num_threads(orig_threads)
+
+
