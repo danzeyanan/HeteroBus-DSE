@@ -40,10 +40,23 @@ class LLMClient:
         offline_mode: bool | None = None,
         replay_cache_path: Path | None = None,
         session_log_path: Path | None = None,
+        max_tokens: int | None = None,
+        reasoning_effort: str | None = None,
     ) -> None:
         self.base_url = (base_url if base_url is not None else os.environ.get("HETEROBUS_LLM_BASE_URL", "")).strip()
         self.api_key = (api_key if api_key is not None else os.environ.get("HETEROBUS_LLM_API_KEY", "")).strip()
         self.model = (model if model is not None else os.environ.get("HETEROBUS_LLM_MODEL", "")).strip()
+        if max_tokens is not None:
+            self.max_tokens: int | None = max_tokens if max_tokens > 0 else None
+        else:
+            env_max = os.environ.get("HETEROBUS_LLM_MAX_TOKENS", "").strip()
+            self.max_tokens = int(env_max) if env_max.isdigit() and int(env_max) > 0 else None
+        raw_effort = (
+            reasoning_effort
+            if reasoning_effort is not None
+            else os.environ.get("HETEROBUS_LLM_REASONING_EFFORT", "")
+        ).strip()
+        self.reasoning_effort: str | None = raw_effort or None
         self.replay_cache_path = replay_cache_path
         self.session_log_path = session_log_path
         self._replay_map: dict[str, ReplayEntry] = {}
@@ -52,6 +65,8 @@ class LLMClient:
         self.total_calls: int = 0
         self.total_prompt_tokens: int = 0
         self.total_completion_tokens: int = 0
+        self.total_cached_prompt_tokens: int = 0
+        self.total_reasoning_tokens: int = 0
         self.total_latency_ms: float = 0.0
         self.api_models_seen: list[str] = []
         self.call_log: list[dict[str, Any]] = []
@@ -86,7 +101,29 @@ class LLMClient:
         """Whether live API or verified live replay cache is available."""
         return (not self.offline_mode) or bool(self._replay_map)
 
+    @staticmethod
+    def _extract_usage_extras(usage: dict[str, Any]) -> tuple[int, int]:
+        raw_cached = usage.get("prompt_cache_hit_tokens")
+        if raw_cached is None:
+            p_details = usage.get("prompt_tokens_details")
+            if isinstance(p_details, dict):
+                raw_cached = p_details.get("cached_tokens", 0)
+            else:
+                raw_cached = 0
+        cached = int(raw_cached or 0)
+
+        reason = 0
+        c_details = usage.get("completion_tokens_details")
+        if isinstance(c_details, dict):
+            reason = int(c_details.get("reasoning_tokens", 0) or 0)
+        return cached, reason
+
     def telemetry_summary(self) -> dict[str, Any]:
+        hit_rate = (
+            round(self.total_cached_prompt_tokens / self.total_prompt_tokens, 4)
+            if self.total_prompt_tokens > 0
+            else 0.0
+        )
         return {
             "mode": self.mode,
             "configured_model": self.model,
@@ -95,6 +132,9 @@ class LLMClient:
             "total_prompt_tokens": self.total_prompt_tokens,
             "total_completion_tokens": self.total_completion_tokens,
             "total_tokens": self.total_prompt_tokens + self.total_completion_tokens,
+            "total_cached_prompt_tokens": self.total_cached_prompt_tokens,
+            "prompt_cache_hit_rate": hit_rate,
+            "total_reasoning_tokens": self.total_reasoning_tokens,
             "total_latency_ms": round(self.total_latency_ms, 2),
         }
 
@@ -106,6 +146,20 @@ class LLMClient:
     def prompt_key(system_prompt: str, user_prompt: str) -> str:
         return LLMClient.full_sha256(system_prompt, user_prompt)[:16]
 
+    @staticmethod
+    def messages_sha256(messages: list[dict[str, str]]) -> str:
+        canonical = json.dumps(
+            messages,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def messages_key(messages: list[dict[str, str]]) -> str:
+        return LLMClient.messages_sha256(messages)[:16]
+
     def _append_session_log(self, record: dict[str, Any]) -> None:
         if self.session_log_path is None:
             return
@@ -113,17 +167,16 @@ class LLMClient:
         with self.session_log_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-    def chat_json(
+    def _execute_messages_request(
         self,
-        system_prompt: str,
-        user_prompt: str,
-        timeout_s: float = 45.0,
-        replay_key: str | None = None,
+        messages: list[dict[str, str]],
+        full_hash: str,
+        key: str,
+        timeout_s: float,
+        max_tokens: int | None,
+        log_system_prompt: str,
+        log_user_prompt: str,
     ) -> dict[str, Any]:
-        """Request a structured JSON response from live remote LLM or verified live replay cache."""
-        full_hash = self.full_sha256(system_prompt, user_prompt)
-        key = replay_key or full_hash[:16]
-
         if self.offline_mode:
             if key not in self._replay_map:
                 raise RuntimeError(
@@ -137,10 +190,13 @@ class LLMClient:
                 )
             p_tok = int(entry.usage.get("prompt_tokens", 0))
             c_tok = int(entry.usage.get("completion_tokens", 0))
+            cached_tok, reason_tok = self._extract_usage_extras(entry.usage)
             lat_ms = float(entry.latency_ms)
             self.total_calls += 1
             self.total_prompt_tokens += p_tok
             self.total_completion_tokens += c_tok
+            self.total_cached_prompt_tokens += cached_tok
+            self.total_reasoning_tokens += reason_tok
             self.total_latency_ms += lat_ms
             self.api_models_seen.append(entry.api_model_id)
             self.call_log.append(
@@ -150,6 +206,8 @@ class LLMClient:
                     "api_model_id": entry.api_model_id,
                     "prompt_tokens": p_tok,
                     "completion_tokens": c_tok,
+                    "cached_prompt_tokens": cached_tok,
+                    "reasoning_tokens": reason_tok,
                     "latency_ms": round(lat_ms, 2),
                 }
             )
@@ -160,15 +218,17 @@ class LLMClient:
             raise RuntimeError("Live LLMClient requires base_url, api_key, and model.")
 
         url = self.base_url.rstrip("/") + "/chat/completions"
-        req_payload = {
+        req_payload: dict[str, Any] = {
             "model": self.model,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
+            "messages": messages,
             "temperature": 0.2,
             "response_format": {"type": "json_object"},
         }
+        eff_max_tokens = max_tokens if max_tokens is not None else self.max_tokens
+        if eff_max_tokens is not None:
+            req_payload["max_tokens"] = eff_max_tokens
+        if self.reasoning_effort is not None:
+            req_payload["reasoning_effort"] = self.reasoning_effort
         payload_bytes = json.dumps(req_payload).encode("utf-8")
 
         last_err: Exception | None = None
@@ -215,10 +275,13 @@ class LLMClient:
         usage = dict(body.get("usage", {}))
         p_tok = int(usage.get("prompt_tokens", 0))
         c_tok = int(usage.get("completion_tokens", 0))
+        cached_tok, reason_tok = self._extract_usage_extras(usage)
 
         self.total_calls += 1
         self.total_prompt_tokens += p_tok
         self.total_completion_tokens += c_tok
+        self.total_cached_prompt_tokens += cached_tok
+        self.total_reasoning_tokens += reason_tok
         self.total_latency_ms += lat_ms
         self.api_models_seen.append(api_model_id)
         self.call_log.append(
@@ -228,6 +291,8 @@ class LLMClient:
                 "api_model_id": api_model_id,
                 "prompt_tokens": p_tok,
                 "completion_tokens": c_tok,
+                "cached_prompt_tokens": cached_tok,
+                "reasoning_tokens": reason_tok,
                 "latency_ms": round(lat_ms, 2),
             }
         )
@@ -247,8 +312,9 @@ class LLMClient:
                 "request_sha256": full_hash,
                 "api_model_id": api_model_id,
                 "recorded_at": entry.recorded_at,
-                "system_prompt": system_prompt,
-                "user_prompt": user_prompt,
+                "system_prompt": log_system_prompt,
+                "user_prompt": log_user_prompt,
+                "messages": messages,
                 "raw_response": parsed,
                 "usage": usage,
                 "latency_ms": round(lat_ms, 2),
@@ -264,3 +330,60 @@ class LLMClient:
                 encoding="utf-8",
             )
         return parsed
+
+    def chat_json(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        timeout_s: float = 45.0,
+        replay_key: str | None = None,
+        max_tokens: int | None = None,
+    ) -> dict[str, Any]:
+        """Request a structured JSON response from live remote LLM or verified live replay cache."""
+        full_hash = self.full_sha256(system_prompt, user_prompt)
+        key = replay_key or full_hash[:16]
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+        return self._execute_messages_request(
+            messages=messages,
+            full_hash=full_hash,
+            key=key,
+            timeout_s=timeout_s,
+            max_tokens=max_tokens,
+            log_system_prompt=system_prompt,
+            log_user_prompt=user_prompt,
+        )
+
+    def chat_messages_json(
+        self,
+        messages: list[dict[str, str]],
+        timeout_s: float = 45.0,
+        replay_key: str | None = None,
+        max_tokens: int | None = None,
+    ) -> dict[str, Any]:
+        """Request a structured JSON response for multi-turn messages (prefix-cache friendly)."""
+        if type(self).chat_json is not LLMClient.chat_json:
+            sys_p = next((m.get("content", "") for m in messages if m.get("role") == "system"), "")
+            user_msgs = [m.get("content", "") for m in messages if m.get("role") == "user"]
+            usr_p = (
+                user_msgs[-1]
+                if user_msgs
+                else "\n\n".join(m.get("content", "") for m in messages if m.get("role") != "system")
+            )
+            return self.chat_json(sys_p, usr_p, timeout_s=timeout_s, replay_key=replay_key)
+
+        full_hash = self.messages_sha256(messages)
+        key = replay_key or full_hash[:16]
+        sys_p = next((m.get("content", "") for m in messages if m.get("role") == "system"), "")
+        usr_p = "\n".join(m.get("content", "") for m in messages if m.get("role") == "user")
+        return self._execute_messages_request(
+            messages=messages,
+            full_hash=full_hash,
+            key=key,
+            timeout_s=timeout_s,
+            max_tokens=max_tokens,
+            log_system_prompt=sys_p,
+            log_user_prompt=usr_p,
+        )

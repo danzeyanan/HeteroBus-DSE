@@ -77,6 +77,9 @@ def _run_workload_campaign(
     wall_times_s: dict[str, list[float]] = {a: [] for a in ALGORITHMS}
     sim_times_s: dict[str, list[float]] = {a: [] for a in ALGORITHMS}
     llm_tokens: dict[str, int] = {a: 0 for a in ALGORITHMS}
+    llm_prompt_tokens: dict[str, int] = {a: 0 for a in ALGORITHMS}
+    llm_cached_tokens: dict[str, int] = {a: 0 for a in ALGORITHMS}
+    llm_reasoning_tokens: dict[str, int] = {a: 0 for a in ALGORITHMS}
     llm_calls: dict[str, int] = {a: 0 for a in ALGORITHMS}
     llm_lat_ms: dict[str, float] = {a: 0.0 for a in ALGORITHMS}
     api_models_seen: set[str] = set()
@@ -131,7 +134,13 @@ def _run_workload_campaign(
         elif algo == "BlackBox-LLM":
             assert client is not None
             recs = run_blackbox_llm_dse(
-                ev, budget=budget, seed=seed, warmstart_rounds=12, llm_client=client, workload_label=workload_slug
+                ev,
+                budget=budget,
+                seed=seed,
+                warmstart_rounds=12,
+                llm_client=client,
+                workload_label=workload_slug,
+                batch_size=4,
             )
         elif algo == "Rule-Trace-Hybrid":
             recs = run_trace_guided_hybrid_dse(
@@ -140,7 +149,13 @@ def _run_workload_campaign(
         elif algo == "LLM-Trace-Hybrid":
             assert client is not None
             recs = run_trace_guided_hybrid_dse(
-                ev, budget=budget, seed=seed, warmstart_rounds=12, llm_client=client, workload_label=workload_slug
+                ev,
+                budget=budget,
+                seed=seed,
+                warmstart_rounds=12,
+                llm_client=client,
+                workload_label=workload_slug,
+                batch_size=4,
             )
         else:
             raise ValueError(algo)
@@ -170,7 +185,11 @@ def _run_workload_campaign(
             workload=workload_slug,
             seed=seed,
             algo=algo,
-            algo_params={"budget": budget, "warmstart_rounds": 12 if "Hybrid" in algo or algo == "BlackBox-LLM" else None},
+            algo_params={
+                "budget": budget,
+                "warmstart_rounds": 12 if "Hybrid" in algo or algo == "BlackBox-LLM" else None,
+                "batch_size": 4 if algo in ("BlackBox-LLM", "LLM-Trace-Hybrid") else None,
+            },
             wall_s=t1 - t0,
             sim_wall_s=ev.sim_wall_s,
             llm_mode=llm_mode,  # type: ignore[arg-type]
@@ -215,6 +234,9 @@ def _run_workload_campaign(
             sim_times_s[algo] = [float(x) for x in ck["sim_times_s"]]
             llm_calls[algo] = int(ck["llm_calls"])
             llm_tokens[algo] = int(ck["llm_tokens"])
+            llm_prompt_tokens[algo] = int(ck.get("llm_prompt_tokens", 0))
+            llm_cached_tokens[algo] = int(ck.get("llm_cached_tokens", 0))
+            llm_reasoning_tokens[algo] = int(ck.get("llm_reasoning_tokens", 0))
             llm_lat_ms[algo] = float(ck["llm_lat_ms"])
             for m in ck.get("api_models_seen", []):
                 api_models_seen.add(str(m))
@@ -256,6 +278,9 @@ def _run_workload_campaign(
             if tel is not None:
                 llm_calls[algo] += int(tel["total_calls"])
                 llm_tokens[algo] += int(tel["total_tokens"])
+                llm_prompt_tokens[algo] += int(tel.get("total_prompt_tokens", 0))
+                llm_cached_tokens[algo] += int(tel.get("total_cached_prompt_tokens", 0))
+                llm_reasoning_tokens[algo] += int(tel.get("total_reasoning_tokens", 0))
                 llm_lat_ms[algo] += float(tel["total_latency_ms"])
                 for m in tel.get("api_models_seen", []):
                     api_models_seen.add(str(m))
@@ -268,6 +293,9 @@ def _run_workload_campaign(
                     "sim_times_s": sim_times_s[algo],
                     "llm_calls": llm_calls[algo],
                     "llm_tokens": llm_tokens[algo],
+                    "llm_prompt_tokens": llm_prompt_tokens[algo],
+                    "llm_cached_tokens": llm_cached_tokens[algo],
+                    "llm_reasoning_tokens": llm_reasoning_tokens[algo],
                     "llm_lat_ms": llm_lat_ms[algo],
                     "api_models_seen": sorted(set(algo_models)),
                     "manifests": algo_mans,
@@ -368,6 +396,13 @@ def _run_workload_campaign(
                 ),
                 "llm_calls_per_seed": round(llm_calls[algo] / len(seeds), 1),
                 "llm_tokens_per_seed": round(llm_tokens[algo] / len(seeds), 1),
+                "llm_cached_prompt_tokens_per_seed": round(llm_cached_tokens[algo] / len(seeds), 1),
+                "llm_reasoning_tokens_per_seed": round(llm_reasoning_tokens[algo] / len(seeds), 1),
+                "prompt_cache_hit_rate": (
+                    round(llm_cached_tokens[algo] / llm_prompt_tokens[algo], 4)
+                    if llm_prompt_tokens[algo] > 0
+                    else 0.0
+                ),
                 "mean_llm_latency_ms_per_seed": round(llm_lat_ms[algo] / len(seeds), 1),
             }
             for algo in ALGORITHMS

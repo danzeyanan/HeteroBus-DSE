@@ -518,3 +518,283 @@ def test_replay_rejects_synthetic_and_prompt_mismatch(tmp_path: Path) -> None:
     # Prompt mismatch must fail
     with pytest.raises((RuntimeError, ValueError)):
         c.chat_json(sys_p, "different_user_prompt", replay_key=key)
+
+
+def test_llm_client_multiturn_replay_and_cache_telemetry(tmp_path: Path) -> None:
+    """Verify multi-turn messages SHA-256 replay hit, tamper detection, and cached/reasoning telemetry."""
+    import json
+
+    from heterobus.ai.llm_client import LLMClient
+
+    msgs = [
+        {"role": "system", "content": "sys-prompt"},
+        {"role": "user", "content": "turn-0"},
+        {"role": "assistant", "content": '{"ok":1}'},
+        {"role": "user", "content": "turn-1"},
+    ]
+    key = LLMClient.messages_key(msgs)
+    cache = tmp_path / "mt_replay.json"
+    cache.write_text(
+        json.dumps(
+            {
+                key: {
+                    "source": "live",
+                    "api_model_id": "test-model",
+                    "recorded_at": "2026-12-16T00:00:00+00:00",
+                    "request_sha256": LLMClient.messages_sha256(msgs),
+                    "raw_response": {"ok": 2},
+                    "usage": {
+                        "prompt_tokens": 200,
+                        "completion_tokens": 50,
+                        "prompt_cache_hit_tokens": 128,
+                        "completion_tokens_details": {"reasoning_tokens": 20},
+                    },
+                    "latency_ms": 42.5,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    c = LLMClient(offline_mode=True, replay_cache_path=cache)
+    assert c.max_tokens is None
+    assert c.reasoning_effort is None
+    assert c.chat_messages_json(msgs) == {"ok": 2}
+    tel = c.telemetry_summary()
+    assert tel["total_cached_prompt_tokens"] == 128
+    assert tel["total_reasoning_tokens"] == 20
+    assert tel["prompt_cache_hit_rate"] == 0.64
+
+    tampered = msgs[:-1] + [{"role": "user", "content": "turn-1-tampered"}]
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        c.chat_messages_json(tampered, replay_key=key)
+
+
+def test_batch_llm_dse_warmstart_calls_and_dedup() -> None:
+    """Verify batched multi-turn LLM warm-start executes 3 primary calls for 12 points and removes unused reasoning."""
+    from heterobus.ai.hybrid_warmstart_dse import (
+        BLACKBOX_LLM_SYSTEM_PROMPT,
+        PROPOSER_CRITIC_SYSTEM_PROMPT,
+        run_blackbox_llm_dse,
+    )
+    from heterobus.ai.llm_client import LLMClient
+
+    assert "'reasoning'" not in PROPOSER_CRITIC_SYSTEM_PROMPT
+    assert "'reasoning'" not in BLACKBOX_LLM_SYSTEM_PROMPT
+
+    class _MockBatchLLM(LLMClient):
+        def __init__(self) -> None:
+            super().__init__(offline_mode=False, base_url="http://mock", api_key="mock", model="mock")
+            self.msg_lengths: list[int] = []
+            self.last_user_prompts: list[str] = []
+            self.pool_cands = [
+                {
+                    "topology": "crossbar",
+                    "arbiter": "DRR",
+                    "bus_width_bits": 256,
+                    "bus_freq_mhz": 1200.0,
+                    "max_burst_beats": 16,
+                    "ingress_fifo_depth": 8,
+                    "cim_num_macros": 8,
+                    "split_rw_channels": True,
+                },
+                {
+                    "topology": "crossbar",
+                    "arbiter": "AXI4_QOS",
+                    "bus_width_bits": 512,
+                    "bus_freq_mhz": 1500.0,
+                    "max_burst_beats": 32,
+                    "ingress_fifo_depth": 16,
+                    "cim_num_macros": 16,
+                    "split_rw_channels": True,
+                },
+                {
+                    "topology": "hierarchical_bus",
+                    "arbiter": "WRR",
+                    "bus_width_bits": 128,
+                    "bus_freq_mhz": 800.0,
+                    "max_burst_beats": 8,
+                    "ingress_fifo_depth": 4,
+                    "cim_num_macros": 4,
+                    "split_rw_channels": False,
+                },
+                {
+                    "topology": "shared_bus",
+                    "arbiter": "TDMA",
+                    "bus_width_bits": 64,
+                    "bus_freq_mhz": 600.0,
+                    "max_burst_beats": 8,
+                    "ingress_fifo_depth": 4,
+                    "cim_num_macros": 2,
+                    "split_rw_channels": True,
+                },
+                {
+                    "topology": "crossbar",
+                    "arbiter": "FP",
+                    "bus_width_bits": 256,
+                    "bus_freq_mhz": 1000.0,
+                    "max_burst_beats": 16,
+                    "ingress_fifo_depth": 8,
+                    "cim_num_macros": 8,
+                    "split_rw_channels": False,
+                },
+                {
+                    "topology": "crossbar",
+                    "arbiter": "RR",
+                    "bus_width_bits": 512,
+                    "bus_freq_mhz": 1200.0,
+                    "max_burst_beats": 16,
+                    "ingress_fifo_depth": 16,
+                    "cim_num_macros": 16,
+                    "split_rw_channels": True,
+                },
+                {
+                    "topology": "hierarchical_bus",
+                    "arbiter": "DRR",
+                    "bus_width_bits": 256,
+                    "bus_freq_mhz": 1500.0,
+                    "max_burst_beats": 32,
+                    "ingress_fifo_depth": 8,
+                    "cim_num_macros": 8,
+                    "split_rw_channels": True,
+                },
+                {
+                    "topology": "shared_bus",
+                    "arbiter": "AXI4_QOS",
+                    "bus_width_bits": 256,
+                    "bus_freq_mhz": 1000.0,
+                    "max_burst_beats": 16,
+                    "ingress_fifo_depth": 16,
+                    "cim_num_macros": 8,
+                    "split_rw_channels": True,
+                },
+                {
+                    "topology": "crossbar",
+                    "arbiter": "WRR",
+                    "bus_width_bits": 128,
+                    "bus_freq_mhz": 1500.0,
+                    "max_burst_beats": 16,
+                    "ingress_fifo_depth": 8,
+                    "cim_num_macros": 4,
+                    "split_rw_channels": True,
+                },
+                {
+                    "topology": "hierarchical_bus",
+                    "arbiter": "FP",
+                    "bus_width_bits": 128,
+                    "bus_freq_mhz": 1200.0,
+                    "max_burst_beats": 8,
+                    "ingress_fifo_depth": 8,
+                    "cim_num_macros": 8,
+                    "split_rw_channels": True,
+                },
+                {
+                    "topology": "crossbar",
+                    "arbiter": "TDMA",
+                    "bus_width_bits": 256,
+                    "bus_freq_mhz": 800.0,
+                    "max_burst_beats": 16,
+                    "ingress_fifo_depth": 4,
+                    "cim_num_macros": 16,
+                    "split_rw_channels": False,
+                },
+            ]
+            self.offset = 0
+
+        def chat_messages_json(
+            self,
+            messages: list[dict[str, str]],
+            timeout_s: float = 45.0,
+            replay_key: str | None = None,
+            max_tokens: int | None = None,
+        ) -> dict[str, object]:
+            self.msg_lengths.append(len(messages))
+            self.last_user_prompts.append(messages[-1]["content"])
+            take = 4 if len(self.msg_lengths) <= 2 else 3
+            # Inject one duplicate in batch 0 to confirm deduplication does not break limit
+            items = self.pool_cands[self.offset : self.offset + take]
+            if self.offset == 0:
+                items = [items[0]] + items
+            self.offset += take
+            return {"candidates": items}
+
+    raw = yaml.safe_load((ROOT / "configs/templates/01_minimal_sanity/template.yaml").read_text(encoding="utf-8"))
+    arch = ArchitectureSpec.model_validate(raw["architecture"])
+    wl = WorkloadSpec.model_validate(raw["workload"])
+
+    with PersistentSystemCPool(num_workers=1) as pool:
+        mock_trace = _MockBatchLLM()
+        ev1 = DseEvaluator(base_arch=arch, pool=pool, fixed_workload=wl)
+        recs1 = run_trace_guided_hybrid_dse(
+            ev1, budget=16, seed=11, warmstart_rounds=12, llm_client=mock_trace, workload_label="sanity", batch_size=4
+        )
+        assert len(recs1) == 16
+        assert mock_trace.msg_lengths == [2, 4, 6]
+        assert "Cols:topo,arb,w,f,burst,fifo,cim,split|tp,cost,p99" in mock_trace.last_user_prompts[0]
+        assert mock_trace.last_user_prompts[0].index("Workload:") < mock_trace.last_user_prompts[0].index("Seed:11")
+        assert "Observed:" in mock_trace.last_user_prompts[1]
+
+        mock_bb = _MockBatchLLM()
+        ev2 = DseEvaluator(base_arch=arch, pool=pool, fixed_workload=wl)
+        recs2 = run_blackbox_llm_dse(
+            ev2, budget=16, seed=11, warmstart_rounds=12, llm_client=mock_bb, workload_label="sanity", batch_size=4
+        )
+        assert len(recs2) == 16
+        assert mock_bb.msg_lengths == [2, 4, 6]
+
+
+def test_nl2template_multiturn_same_system_and_bridge_prompt() -> None:
+    """Verify BridgeConfig prompt coverage, compact ValidationError format, and same-system multi-turn repair."""
+    from heterobus.ai.llm_client import LLMClient
+    from heterobus.ai.nl2template import (
+        NL2TEMPLATE_SYSTEM_PROMPT,
+        _deterministic_nl_parse,
+        _format_compact_validation_errors,
+    )
+
+    assert '"bridge"' in NL2TEMPLATE_SYSTEM_PROMPT
+    assert "bridge.local_masters" in NL2TEMPLATE_SYSTEM_PROMPT
+    assert "bridge.local_slaves" in NL2TEMPLATE_SYSTEM_PROMPT
+
+    valid_req = _deterministic_nl_parse("128-bit 800MHz hierarchical_bus with AXI4_QOS")
+    valid_req["architecture"]["bridge"]["local_masters"] = ["CPU"]
+    broken_req = _deterministic_nl_parse("128-bit 800MHz hierarchical_bus with AXI4_QOS")
+    broken_req["architecture"]["bridge"]["local_masters"] = ["UNKNOWN_CPU"]
+
+    try:
+        SimulationRequest.model_validate(broken_req)
+        raise AssertionError("Expected ValidationError")
+    except ValidationError as err:
+        compact = _format_compact_validation_errors(err)
+        assert "ValidationError" in compact
+        assert "errors.pydantic.dev" not in compact
+        assert '"slaves"' not in compact
+
+    class _MockMultiTurnNL(LLMClient):
+        def __init__(self) -> None:
+            super().__init__(offline_mode=False, base_url="http://mock", api_key="mock", model="mock")
+            self.seen_messages: list[list[dict[str, str]]] = []
+
+        def chat_messages_json(
+            self,
+            messages: list[dict[str, str]],
+            timeout_s: float = 45.0,
+            replay_key: str | None = None,
+            max_tokens: int | None = None,
+        ) -> dict[str, object]:
+            self.seen_messages.append([dict(m) for m in messages])
+            return broken_req if len(self.seen_messages) == 1 else valid_req
+
+    mock = _MockMultiTurnNL()
+    res = NL2TemplateCompiler(llm_client=mock).compile(
+        "128-bit 800MHz hierarchical_bus with AXI4_QOS", pool=None, max_repairs=2
+    )
+    assert res.validation_passed
+    assert res.source == "llm_repaired"
+    assert res.repair_rounds == 1
+    assert len(mock.seen_messages) == 2
+    assert len(mock.seen_messages[0]) == 2
+    assert len(mock.seen_messages[1]) == 4
+    # Same system prompt preserved across initial & repair turns for KV cache reuse
+    assert mock.seen_messages[0][0]["content"] == mock.seen_messages[1][0]["content"] == NL2TEMPLATE_SYSTEM_PROMPT
+    assert "errors.pydantic.dev" not in mock.seen_messages[1][3]["content"]
+

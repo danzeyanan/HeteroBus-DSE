@@ -100,6 +100,8 @@ def main() -> None:
     tot_calls = 0
     tot_p_tok = 0
     tot_c_tok = 0
+    tot_cached_tok = 0
+    tot_reason_tok = 0
     tot_lat_ms = 0.0
     api_models: set[str] = set()
     merged_replay: dict[str, dict[str, Any]] = {}
@@ -133,6 +135,8 @@ def main() -> None:
         tot_calls += int(tel["total_calls"])
         tot_p_tok += int(tel["total_prompt_tokens"])
         tot_c_tok += int(tel["total_completion_tokens"])
+        tot_cached_tok += int(tel.get("total_cached_prompt_tokens", 0))
+        tot_reason_tok += int(tel.get("total_reasoning_tokens", 0))
         tot_lat_ms += float(tel["total_latency_ms"])
         for m in tel.get("api_models_seen", []):
             api_models.add(str(m))
@@ -147,6 +151,7 @@ def main() -> None:
         cache_path.write_text(json.dumps(existing_cache, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     n = len(cases)
+    hit_rate = round(tot_cached_tok / tot_p_tok, 4) if tot_p_tok > 0 else 0.0
     report = {
         "benchmark_name": f"NL2Template-{n}-Stratified-Benchmark",
         "benchmark_file": str(bench_path.relative_to(root)),
@@ -167,6 +172,9 @@ def main() -> None:
             "total_prompt_tokens": tot_p_tok,
             "total_completion_tokens": tot_c_tok,
             "total_tokens": tot_p_tok + tot_c_tok,
+            "total_cached_prompt_tokens": tot_cached_tok,
+            "prompt_cache_hit_rate": hit_rate,
+            "total_reasoning_tokens": tot_reason_tok,
             "total_latency_ms": round(tot_lat_ms, 2),
         },
         "cases": results_list,
@@ -176,7 +184,8 @@ def main() -> None:
     print(
         f"[NL2Template Benchmark] Total={n}, Pass@1={pass_at_1}/{n} ({pass_at_1/n*100:.1f}%), "
         f"Pass@3={pass_at_3}/{n} ({pass_at_3/n*100:.1f}%), Failed={failed_count}, "
-        f"AvgRepairs={total_repairs/n:.2f}, Tokens={tot_p_tok + tot_c_tok}"
+        f"AvgRepairs={total_repairs/n:.2f}, Tokens={tot_p_tok + tot_c_tok}, "
+        f"CacheHit={hit_rate * 100:.1f}%, ReasoningTokens={tot_reason_tok}"
     )
 
 

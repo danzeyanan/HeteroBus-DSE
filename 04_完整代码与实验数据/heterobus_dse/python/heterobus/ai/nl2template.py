@@ -36,32 +36,48 @@ NL2TEMPLATE_SYSTEM_PROMPT = (
     '    "arbiter": "FP" | "RR" | "WRR" | "DRR" | "TDMA" | "AXI4_QOS",\n'
     '    "ingress_fifo_depth": integer in [1, 128],\n'
     '    "max_burst_beats": integer in [1, 256],\n'
+    '    "bridge": {"local_width_bits": 32|64|128|256|512, "local_freq_mhz": number in [50, 3000], '
+    '"cdc_sync_cycles": 1..16, "store_and_forward": boolean, "fifo_depth": 1..64, '
+    '"local_masters": [master_id...], "local_slaves": [slave_id...]},\n'
     '    "masters": [{"id": str, "kind": "CPU"|"VPU"|"CIM", "priority": 0..15, "weight": 1..64, '
-    '"qos": 0..15, "max_outstanding": 1..64, "cim_macro": {"num_macros": 1..64}}],\n'
+    '"qos": 0..15, "max_outstanding": 1..64, "cim_macro": {"num_macros": 1..64}}] (min 1 item),\n'
     '    "slaves": [{"id": str, "kind": "SimpleSRAM"|"BankedDRAM", "base_addr": int>=0, '
-    '"size_bytes": int>=4096, "page_policy": "open_page"|"closed_page"}]\n'
+    '"size_bytes": int>=4096, "page_policy": "open_page"|"closed_page"}] (min 1 item)\n'
     "  },\n"
     '  "workload": {\n'
     '    "name": str,\n'
     '    "tasks": [{"id": str, "master_id": str, "slave_id": str, "op": "READ"|"WRITE", '
-    '"base_addr": int, "total_bytes": int>=1, "compute_time_ns": float>=0, "qos": 0..15, '
-    '"deps": [str], "tag": "normal"|"cim_weight_reload"|"cim_activation"|"vpu_stream"|"cpu_ctrl"}]\n'
+    '"base_addr": int>=0, "total_bytes": int>=1, "compute_time_ns": float>=0, "qos": 0..15, '
+    '"deps": [str], "tag": "normal"|"cim_weight_reload"|"cim_activation"|"vpu_stream"|"cpu_ctrl"}] (min 1 item)\n'
     "  }\n"
     "}\n"
-    "Invariants enforced: unique master/slave/task IDs, non-overlapping slave address ranges, "
-    "task [base_addr, base_addr+total_bytes) inside its slave's range, acyclic task deps, "
-    "and topological order per master. If the user asks for an illegal/impossible parameter, "
-    "attempt to reflect the user's request faithfully or fix only if explicitly repairing. "
-    "Return ONLY valid JSON."
+    "Invariants enforced (extra keys strictly forbidden):\n"
+    "1. masters, slaves, and workload.tasks each have min 1 item; unique master/slave/task IDs.\n"
+    "2. Non-overlapping slave address ranges; every task [base_addr, base_addr+total_bytes) inside its slave's range.\n"
+    "3. Acyclic task deps and topological order per master.\n"
+    '4. When topology=="hierarchical_bus", EVERY id in bridge.local_masters MUST exist in masters '
+    'and EVERY id in bridge.local_slaves MUST exist in slaves (default local_masters is ["CPU"], '
+    'so ALWAYS set bridge.local_masters to valid master IDs if no master has id=="CPU").\n'
+    "Return ONLY valid compact JSON."
 )
 
 NL2TEMPLATE_REPAIR_SYSTEM_PROMPT = (
     "You are an expert SoC architect repairing an invalid HeteroBus-DSE v2 SimulationRequest JSON. "
-    "Fix ALL Pydantic ValidationError invariant violations (extra forbidden fields, non-power-of-2 "
-    "bus_width_bits, out-of-range max_burst_beats, overlapping slave addresses, duplicate IDs, "
-    "DAG cycles, unknown master/slave references, zero-byte tasks) while preserving the user's valid "
-    "constraints. Return ONLY the corrected JSON object."
+    "Fix ALL Pydantic ValidationError invariant violations while preserving the user's valid constraints. "
+    "Return ONLY the corrected JSON object."
 )
+
+
+def _format_compact_validation_errors(err: ValidationError) -> str:
+    """Format Pydantic ValidationError without full input echoes or doc URLs."""
+    errs = err.errors()
+    lines = [f"Pydantic ValidationError ({len(errs)} errors):"]
+    for e in errs:
+        loc = ".".join(str(x) for x in e.get("loc", ())) or "<root>"
+        etype = str(e.get("type", ""))
+        msg = str(e.get("msg", ""))
+        lines.append(f"- {loc}: [{etype}] {msg}")
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True)
@@ -176,8 +192,12 @@ class NL2TemplateCompiler:
         used_rule_parser = False
         raw_dict: dict[str, Any]
 
+        messages: list[dict[str, str]] = [
+            {"role": "system", "content": NL2TEMPLATE_SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ]
         if self.llm.can_query:
-            raw_dict = self.llm.chat_json(NL2TEMPLATE_SYSTEM_PROMPT, prompt)
+            raw_dict = self.llm.chat_messages_json(messages)
             log.append(f"Layer 0: Compiled via LLMClient (mode={self.llm.mode}).")
         elif allow_rule_fallback:
             raw_dict = _deterministic_nl_parse(prompt)
@@ -196,19 +216,29 @@ class NL2TemplateCompiler:
                 log.append(f"Layer 1-2: Schema & connectivity invariants passed (attempt {attempt + 1}).")
                 break
             except ValidationError as err:
-                err_summary = err.json(indent=2)
+                compact_err = _format_compact_validation_errors(err)
                 log.append(
                     f"Layer 1-2 validation failure #{attempt + 1}: caught {len(err.errors())} Pydantic invariant errors."
                 )
                 if attempt < max_repairs and self.llm.can_query:
                     repairs += 1
-                    repair_prompt = (
-                        f"Original user prompt:\n{prompt}\n\n"
-                        f"Invalid JSON candidate:\n{json.dumps(raw_dict, ensure_ascii=False)}\n\n"
-                        f"Pydantic ValidationError trace:\n{err_summary}\n\n"
-                        "Return the corrected SimulationRequest JSON."
+                    messages.append(
+                        {
+                            "role": "assistant",
+                            "content": json.dumps(raw_dict, separators=(",", ":"), ensure_ascii=False),
+                        }
                     )
-                    raw_dict = self.llm.chat_json(NL2TEMPLATE_REPAIR_SYSTEM_PROMPT, repair_prompt)
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                f"{compact_err}\n"
+                                "Fix ALL listed errors while preserving valid user constraints. "
+                                "Return ONLY the corrected JSON object."
+                            ),
+                        }
+                    )
+                    raw_dict = self.llm.chat_messages_json(messages)
                     log.append(f"Layer 1-2 repair #{repairs}: LLM self-repair response received.")
                 else:
                     if allow_rule_fallback and not used_rule_parser:

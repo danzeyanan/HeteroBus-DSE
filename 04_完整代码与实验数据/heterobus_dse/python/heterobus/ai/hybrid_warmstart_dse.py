@@ -41,21 +41,54 @@ _DESIGN_SPACE_SPEC = (
 PROPOSER_CRITIC_SYSTEM_PROMPT = (
     "You are an expert SoC interconnect architect performing multi-objective Design Space Exploration "
     "(maximize throughput_gbps, minimize normalized_cost, minimize cpu_p99_ns). "
-    "Given the 6-state orthogonal wall-clock bottleneck attribution (compute, arb_wait, bus_xfer, "
-    "memory, resp_wait, outstanding_stall) and evaluation history, propose ONE novel DesignPoint JSON "
-    "not already in evaluated_keys from:\n"
+    "Given compact 6-state orthogonal wall-clock bottleneck attribution (c=compute, aw=arb_wait, bx=bus_xfer, "
+    "mem=memory, rw=resp_wait, os=outstanding_stall) and observed evaluations, propose K distinct, novel, "
+    "complementary DesignPoint objects not already evaluated from:\n"
     + _DESIGN_SPACE_SPEC
-    + "Return JSON with those exact 8 keys plus a concise 'reasoning' string."
+    + 'Return JSON strictly matching {"candidates":[{"topology":...,"arbiter":...,"bus_width_bits":...,'
+    '"bus_freq_mhz":...,"max_burst_beats":...,"ingress_fifo_depth":...,"cim_num_macros":...,'
+    '"split_rw_channels":...}]}. Keep thinking brief and output compact JSON only without extra keys or prose.'
 )
 
 BLACKBOX_LLM_SYSTEM_PROMPT = (
     "You are an optimizer performing black-box multi-objective Design Space Exploration "
     "(maximize throughput_gbps, minimize normalized_cost, minimize cpu_p99_ns). "
-    "You are given ONLY previous design points and their scalar objective values (no internal trace diagnostics). "
-    "Propose ONE novel DesignPoint JSON not already in evaluated_keys from:\n"
+    "Given ONLY previous design points and their scalar objective values (no internal trace diagnostics), "
+    "propose K distinct, novel, complementary DesignPoint objects not already evaluated from:\n"
     + _DESIGN_SPACE_SPEC
-    + "Return JSON with those exact 8 keys plus a concise 'reasoning' string."
+    + 'Return JSON strictly matching {"candidates":[{"topology":...,"arbiter":...,"bus_width_bits":...,'
+    '"bus_freq_mhz":...,"max_burst_beats":...,"ingress_fifo_depth":...,"cim_num_macros":...,'
+    '"split_rw_channels":...}]}. Keep thinking brief and output compact JSON only without extra keys or prose.'
 )
+
+_CSV_HEADER = "topo,arb,w,f,burst,fifo,cim,split|tp,cost,p99"
+
+
+def _format_eval_csv_row(rec: EvalRecord) -> str:
+    d = rec.design
+    return (
+        f"{d.topology},{d.arbiter},{d.bus_width_bits},{d.bus_freq_mhz:g},"
+        f"{d.max_burst_beats},{d.ingress_fifo_depth},{d.cim_num_macros},{int(d.split_rw_channels)}|"
+        f"{rec.throughput_gbps:.2f},{rec.normalized_cost:.3f},{rec.cpu_p99_ns:.1f}"
+    )
+
+
+def _format_diag_compact(diag: BottleneckDiagnosis) -> str:
+    q = diag.quadrants
+    acts = ";".join(diag.recommended_actions[:2])
+    return (
+        f"reg={diag.dominant_regime},"
+        f"c={q.get('rho_compute', 0.0):.3f},"
+        f"aw={q.get('rho_arb_wait', 0.0):.3f},"
+        f"bx={q.get('rho_bus_xfer', 0.0):.3f},"
+        f"mem={q.get('rho_memory', 0.0):.3f},"
+        f"rw={q.get('rho_resp_wait', 0.0):.3f},"
+        f"os={q.get('rho_outstanding_stall', 0.0):.3f},"
+        f"util={diag.bus_utilization:.3f},"
+        f"cim_rl={diag.cim_weight_reload_ratio:.3f},"
+        f"row_conf={diag.dram_row_conflict_rate:.3f},"
+        f"act={acts}"
+    )
 
 
 def build_proposer_critic_prompt(
@@ -65,40 +98,15 @@ def build_proposer_critic_prompt(
     seed: int = 0,
     workload_label: str = "",
 ) -> str:
-    """Build structured JSON prompt summarizing 6-state trace attribution & evaluation history."""
-    recent = [
-        {
-            "topology": r.design.topology,
-            "arbiter": r.design.arbiter,
-            "bus_width_bits": r.design.bus_width_bits,
-            "bus_freq_mhz": r.design.bus_freq_mhz,
-            "max_burst_beats": r.design.max_burst_beats,
-            "ingress_fifo_depth": r.design.ingress_fifo_depth,
-            "cim_num_macros": r.design.cim_num_macros,
-            "split_rw_channels": r.design.split_rw_channels,
-            "throughput_gbps": round(r.throughput_gbps, 3),
-            "normalized_cost": round(r.normalized_cost, 3),
-            "cpu_p99_ns": round(r.cpu_p99_ns, 2),
-        }
-        for r in history[-8:]
-    ]
-    payload = {
-        "workload": workload_label,
-        "seed": seed,
-        "step": step,
-        "latest_diagnosis": {
-            "dominant_regime": diag.dominant_regime,
-            "six_state_shares": {k: round(v, 4) for k, v in diag.quadrants.items()},
-            "bus_utilization": round(diag.bus_utilization, 4),
-            "cim_weight_reload_ratio": round(diag.cim_weight_reload_ratio, 4),
-            "dram_row_conflict_rate": round(diag.dram_row_conflict_rate, 4),
-            "cpu_p99_latency_ns": round(diag.cpu_p99_latency_ns, 2),
-            "recommended_actions": diag.recommended_actions,
-        },
-        "recent_evaluations": recent,
-        "evaluated_keys_count": len(history),
-    }
-    return json.dumps(payload, indent=2, ensure_ascii=False)
+    """Build compact cache-friendly prompt summarizing 6-state trace attribution & history."""
+    rows = "\n".join(_format_eval_csv_row(r) for r in history[-8:])
+    return (
+        f"Workload:{workload_label}\n"
+        f"Cols:{_CSV_HEADER}\n"
+        f"History:\n{rows}\n"
+        f"Diag:{_format_diag_compact(diag)}\n"
+        f"Count:{len(history)},Step:{step},Seed:{seed}"
+    )
 
 
 def build_blackbox_prompt(
@@ -107,31 +115,14 @@ def build_blackbox_prompt(
     seed: int = 0,
     workload_label: str = "",
 ) -> str:
-    """Build scalar-only prompt without internal SystemC trace attribution (for BlackBox-LLM ablation)."""
-    recent = [
-        {
-            "topology": r.design.topology,
-            "arbiter": r.design.arbiter,
-            "bus_width_bits": r.design.bus_width_bits,
-            "bus_freq_mhz": r.design.bus_freq_mhz,
-            "max_burst_beats": r.design.max_burst_beats,
-            "ingress_fifo_depth": r.design.ingress_fifo_depth,
-            "cim_num_macros": r.design.cim_num_macros,
-            "split_rw_channels": r.design.split_rw_channels,
-            "throughput_gbps": round(r.throughput_gbps, 3),
-            "normalized_cost": round(r.normalized_cost, 3),
-            "cpu_p99_ns": round(r.cpu_p99_ns, 2),
-        }
-        for r in history[-8:]
-    ]
-    payload = {
-        "workload": workload_label,
-        "seed": seed,
-        "step": step,
-        "recent_evaluations": recent,
-        "evaluated_keys_count": len(history),
-    }
-    return json.dumps(payload, indent=2, ensure_ascii=False)
+    """Build compact scalar-only prompt without internal SystemC trace attribution."""
+    rows = "\n".join(_format_eval_csv_row(r) for r in history[-8:])
+    return (
+        f"Workload:{workload_label}\n"
+        f"Cols:{_CSV_HEADER}\n"
+        f"History:\n{rows}\n"
+        f"Count:{len(history)},Step:{step},Seed:{seed}"
+    )
 
 
 def _parse_llm_design_point(raw: dict[str, Any]) -> DesignPoint | None:
@@ -144,7 +135,15 @@ def _parse_llm_design_point(raw: dict[str, Any]) -> DesignPoint | None:
         burst = int(raw["max_burst_beats"])
         fifo = int(raw["ingress_fifo_depth"])
         cim = int(raw["cim_num_macros"])
-        split_rw = bool(raw["split_rw_channels"])
+        raw_split = raw["split_rw_channels"]
+        if isinstance(raw_split, bool):
+            split_rw = raw_split
+        elif isinstance(raw_split, int):
+            split_rw = bool(raw_split)
+        elif isinstance(raw_split, str):
+            split_rw = raw_split.strip().lower() in ("true", "1", "yes")
+        else:
+            split_rw = bool(raw_split)
         if (
             topo not in TOPOLOGIES
             or arb not in ARBITERS
@@ -167,6 +166,36 @@ def _parse_llm_design_point(raw: dict[str, Any]) -> DesignPoint | None:
         )
     except (KeyError, TypeError, ValueError):
         return None
+
+
+def _parse_llm_design_batch(
+    raw: dict[str, Any],
+    seen: set[tuple[object, ...]],
+    limit: int,
+) -> list[DesignPoint]:
+    """Extract up to `limit` unique unseen legal DesignPoints from batch or single-point JSON."""
+    raw_items: list[Any]
+    cands = raw.get("candidates")
+    if isinstance(cands, list):
+        raw_items = cands
+    elif "topology" in raw:
+        raw_items = [raw]
+    else:
+        return []
+
+    out: list[DesignPoint] = []
+    batch_seen = set(seen)
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        dp = _parse_llm_design_point(item)
+        if dp is None or dp.key() in batch_seen:
+            continue
+        batch_seen.add(dp.key())
+        out.append(dp)
+        if len(out) >= limit:
+            break
+    return out
 
 
 def run_blackbox_1opt_explorer(
@@ -321,17 +350,19 @@ def run_blackbox_llm_dse(
     warmstart_rounds: int = 12,
     llm_client: LLMClient | None = None,
     workload_label: str = "",
+    batch_size: int = 4,
 ) -> list[EvalRecord]:
-    """True BlackBox-LLM DSE: scalar-only live LLM warm-start (no trace diagnostics) + MOTPE."""
+    """True BlackBox-LLM DSE: scalar-only multi-turn batch LLM warm-start + MOTPE."""
     if llm_client is None or not llm_client.can_query:
         raise RuntimeError("BlackBox-LLM requires an active live or verified-replay LLMClient.")
 
     rng = np.random.default_rng(seed)
     ws_budget = min(warmstart_rounds, budget)
+    eff_batch = max(1, batch_size)
     stage1_records: list[EvalRecord] = []
     seen: set[tuple[object, ...]] = set()
 
-    cur = DesignPoint(
+    anchor = DesignPoint(
         topology="shared_bus",
         arbiter="RR",
         bus_width_bits=128,
@@ -341,31 +372,70 @@ def run_blackbox_llm_dse(
         cim_num_macros=4,
         split_rw_channels=True,
     )
-    for step in range(ws_budget):
-        rec = evaluator.evaluate(cur)
-        stage1_records.append(rec)
-        seen.add(cur.key())
-        if step + 1 >= ws_budget:
-            break
+    if ws_budget > 0:
+        anchor_rec = evaluator.evaluate(anchor)
+        stage1_records.append(anchor_rec)
+        seen.add(anchor.key())
 
-        user_prompt = build_blackbox_prompt(
-            stage1_records, step=step, seed=seed, workload_label=workload_label
-        )
-        raw_prop = llm_client.chat_json(BLACKBOX_LLM_SYSTEM_PROMPT, user_prompt)
-        parsed = _parse_llm_design_point(raw_prop)
-        if parsed is None or parsed.key() in seen:
-            # One explicit repair/dedup attempt if invalid or duplicate
-            retry_prompt = (
-                user_prompt
-                + f"\nPrevious proposal was invalid or already evaluated ({raw_prop}). "
-                "Pick a strictly legal, unseen DesignPoint from the discrete space."
+    messages: list[dict[str, str]] = [{"role": "system", "content": BLACKBOX_LLM_SYSTEM_PROMPT}]
+    last_batch_recs: list[EvalRecord] = stage1_records[:]
+    turn_idx = 0
+
+    while len(stage1_records) < ws_budget:
+        cur_k = min(eff_batch, ws_budget - len(stage1_records))
+        rows = "\n".join(_format_eval_csv_row(r) for r in last_batch_recs)
+        if turn_idx == 0:
+            user_msg = (
+                f"Workload:{workload_label}\n"
+                f"Cols:{_CSV_HEADER}\n"
+                f"Anchor:\n{rows}\n"
+                f"Seed:{seed}. Propose {cur_k} distinct novel candidates."
             )
-            raw_retry = llm_client.chat_json(BLACKBOX_LLM_SYSTEM_PROMPT, retry_prompt)
-            parsed = _parse_llm_design_point(raw_retry)
-        if parsed is not None and parsed.key() not in seen:
-            cur = parsed
         else:
-            cur = _random_unseen_point(seen, rng)
+            user_msg = f"Observed:\n{rows}\nPropose {cur_k} distinct novel candidates."
+
+        messages.append({"role": "user", "content": user_msg})
+        raw_prop = llm_client.chat_messages_json(messages)
+        messages.append(
+            {
+                "role": "assistant",
+                "content": json.dumps(raw_prop, separators=(",", ":"), ensure_ascii=False),
+            }
+        )
+        batch_dps = _parse_llm_design_batch(raw_prop, seen, cur_k)
+
+        if len(batch_dps) < cur_k:
+            need = cur_k - len(batch_dps)
+            temp_seen = seen | {dp.key() for dp in batch_dps}
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        f"Need {need} more legal unseen candidates "
+                        'as JSON {"candidates":[...]}.'
+                    ),
+                }
+            )
+            raw_retry = llm_client.chat_messages_json(messages)
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": json.dumps(raw_retry, separators=(",", ":"), ensure_ascii=False),
+                }
+            )
+            batch_dps.extend(_parse_llm_design_batch(raw_retry, temp_seen, need))
+
+        temp_seen = seen | {dp.key() for dp in batch_dps}
+        while len(batch_dps) < cur_k:
+            fallback_dp = _random_unseen_point(temp_seen, rng)
+            temp_seen.add(fallback_dp.key())
+            batch_dps.append(fallback_dp)
+
+        new_recs = evaluator.evaluate_batch(batch_dps)
+        stage1_records.extend(new_recs)
+        seen.update(r.design.key() for r in new_recs)
+        last_batch_recs = new_recs
+        turn_idx += 1
 
     return _stage2_motpe(evaluator, stage1_records, budget=budget, seed=seed)
 
@@ -451,8 +521,9 @@ def run_trace_guided_hybrid_dse(
     warmstart_rounds: int = 12,
     llm_client: LLMClient | None = None,
     workload_label: str = "",
+    batch_size: int = 4,
 ) -> list[EvalRecord]:
-    """Stage 1: Trace-Guided Warm-Start (live LLM Proposer-Critic if llm_client given, else deterministic rules)
+    """Stage 1: Trace-Guided Warm-Start (batched multi-turn LLM if llm_client given, else deterministic rules)
     -> Stage 2: MOTPE seeded with Stage-1 FrozenTrials.
     """
     rng = np.random.default_rng(seed)
@@ -471,37 +542,102 @@ def run_trace_guided_hybrid_dse(
         cim_num_macros=4,
         split_rw_channels=True,
     )
-    for step in range(ws_budget):
-        rec = evaluator.evaluate(cur)
-        stage1_records.append(rec)
-        seen.add(cur.key())
-        if step + 1 >= ws_budget:
-            break
 
-        diag: BottleneckDiagnosis | None = None
-        if rec.result is not None:
-            arch = apply_design_point(evaluator.base_arch, cur)
-            diag = diagnose_bottlenecks(arch, rec.result)
+    if llm_client is not None:
+        if not llm_client.can_query:
+            raise RuntimeError("LLM-Trace-Hybrid requires live or verified-replay LLMClient.")
 
-        if llm_client is not None:
-            if not llm_client.can_query:
-                raise RuntimeError("LLM-Trace-Hybrid requires live or verified-replay LLMClient.")
-            assert diag is not None
-            user_prompt = build_proposer_critic_prompt(
-                diag, stage1_records, step=step, seed=seed, workload_label=workload_label
-            )
-            raw_prop = llm_client.chat_json(PROPOSER_CRITIC_SYSTEM_PROMPT, user_prompt)
-            parsed = _parse_llm_design_point(raw_prop)
-            if parsed is None or parsed.key() in seen:
-                retry_prompt = (
-                    user_prompt
-                    + f"\nPrevious proposal was invalid or already evaluated ({raw_prop}). "
-                    "Pick a strictly legal, unseen DesignPoint from the discrete space."
+        eff_batch = max(1, batch_size)
+        if ws_budget > 0:
+            anchor_rec = evaluator.evaluate(cur)
+            stage1_records.append(anchor_rec)
+            seen.add(cur.key())
+
+        messages: list[dict[str, str]] = [{"role": "system", "content": PROPOSER_CRITIC_SYSTEM_PROMPT}]
+        last_batch_recs: list[EvalRecord] = stage1_records[:]
+        turn_idx = 0
+
+        while len(stage1_records) < ws_budget:
+            cur_k = min(eff_batch, ws_budget - len(stage1_records))
+            rows = "\n".join(_format_eval_csv_row(r) for r in last_batch_recs)
+            diag_lines: list[str] = []
+            for r in last_batch_recs:
+                if r.result is not None:
+                    arch = apply_design_point(evaluator.base_arch, r.design)
+                    d_obj = diagnose_bottlenecks(arch, r.result)
+                    diag_lines.append(_format_diag_compact(d_obj))
+            diag_block = "\n".join(diag_lines) if diag_lines else "pruned_by_f0"
+
+            if turn_idx == 0:
+                user_msg = (
+                    f"Workload:{workload_label}\n"
+                    f"Cols:{_CSV_HEADER}\n"
+                    f"Anchor:\n{rows}\n"
+                    f"Diag:\n{diag_block}\n"
+                    f"Seed:{seed}. Propose {cur_k} distinct novel candidates."
                 )
-                raw_retry = llm_client.chat_json(PROPOSER_CRITIC_SYSTEM_PROMPT, retry_prompt)
-                parsed = _parse_llm_design_point(raw_retry)
-            cur = parsed if (parsed is not None and parsed.key() not in seen) else _random_unseen_point(seen, rng)
-        else:
+            else:
+                user_msg = (
+                    f"Observed:\n{rows}\n"
+                    f"Diag:\n{diag_block}\n"
+                    f"Propose {cur_k} distinct novel candidates."
+                )
+
+            messages.append({"role": "user", "content": user_msg})
+            raw_prop = llm_client.chat_messages_json(messages)
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": json.dumps(raw_prop, separators=(",", ":"), ensure_ascii=False),
+                }
+            )
+            batch_dps = _parse_llm_design_batch(raw_prop, seen, cur_k)
+
+            if len(batch_dps) < cur_k:
+                need = cur_k - len(batch_dps)
+                temp_seen = seen | {dp.key() for dp in batch_dps}
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Need {need} more legal unseen candidates "
+                            'as JSON {"candidates":[...]}.'
+                        ),
+                    }
+                )
+                raw_retry = llm_client.chat_messages_json(messages)
+                messages.append(
+                    {
+                        "role": "assistant",
+                        "content": json.dumps(raw_retry, separators=(",", ":"), ensure_ascii=False),
+                    }
+                )
+                batch_dps.extend(_parse_llm_design_batch(raw_retry, temp_seen, need))
+
+            temp_seen = seen | {dp.key() for dp in batch_dps}
+            while len(batch_dps) < cur_k:
+                fallback_dp = _random_unseen_point(temp_seen, rng)
+                temp_seen.add(fallback_dp.key())
+                batch_dps.append(fallback_dp)
+
+            new_recs = evaluator.evaluate_batch(batch_dps)
+            stage1_records.extend(new_recs)
+            seen.update(r.design.key() for r in new_recs)
+            last_batch_recs = new_recs
+            turn_idx += 1
+    else:
+        for step in range(ws_budget):
+            rec = evaluator.evaluate(cur)
+            stage1_records.append(rec)
+            seen.add(cur.key())
+            if step + 1 >= ws_budget:
+                break
+
+            diag: BottleneckDiagnosis | None = None
+            if rec.result is not None:
+                arch = apply_design_point(evaluator.base_arch, cur)
+                diag = diagnose_bottlenecks(arch, rec.result)
+
             cur = _propose_trace_rule_candidate(rec, diag, seen, rng, step)
 
     return _stage2_motpe(evaluator, stage1_records, budget=budget, seed=seed)
