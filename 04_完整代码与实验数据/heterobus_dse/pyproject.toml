@@ -17,7 +17,7 @@ dependencies = [
     "simpy>=4.0",
     "optuna>=3.6",
     "pymoo>=0.6",
-    "torch>=2.1",
+    "torch>=2.1,<2.16",
     "botorch>=0.10",
 ]
 
