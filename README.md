@@ -24,6 +24,7 @@ C++17（Accellera SystemC 3.0.1 TLM-2.0）与 Python 混合构建的异构片上
    将 TinyLlama 解码与 ResNet-18 层表编译成带数据依赖的事务 DAG。在 Edge-LLM Decode 场景下，片上 CIM 容量跨过 `512 KB → 1024 KB` 时，片外权重重载占比单步下降 `26.6` 个百分点（较 `64 KB` 起点累计下降 `35.45` 个百分点）。仿真端使用扫描线区间并集统计活跃窗口内 `Compute`、`ArbWait`、`BusXfer`、`OutstandingStall`、`Memory` 与 `RespWait` 六个互斥状态的时间比例，使多并发事务不出现重复累计。
 3. **三层模板校验与混合优化**
    `NL2Template`（Schema v2 + 拓扑/DAG 检查 + SystemC AT 冒烟）在 `50` 条分层测试用例上（实时接入 `deepseek-flash`，无规则回退）一次通过率为 `78.0% (39/50)`，经自修复后 `Pass@3` 达到 `84.0% (42/50)`，其余 `8` 条复杂桥接或地址冲突样本被正常拒止。在 `10` 随机种子（`budget=40`）对比中，`LLM-Trace-Hybrid` 在 Edge-LLM Decode 上取得最高 3D 超体积均值（`1.1165 ± 0.0097`，$p_{\text{holm}} = 0.0072$ 优于 `BlackBox-LLM` 与 `Rule-Trace-Hybrid`）；在流式分布较均衡的 Edge-Vision ResNet-18 上，几种主要方法之间统计差异不显著（$p_{\text{holm}} \ge 0.3123$）。
+   > 说明：论文实验数据与 `configs/llm_replay_cache.json` 中留档的 `510` 条历史记录采自 `v1.1.0` 单轮基线；当前代码已在此基础上将在线 LLM 推理升级为多轮前缀缓存、批量热启动（`batch_size=4`）及显式 `BridgeConfig` 约束提示。
 
 ## 快速检查
 

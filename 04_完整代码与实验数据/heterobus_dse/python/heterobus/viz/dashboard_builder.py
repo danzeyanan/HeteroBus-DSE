@@ -61,8 +61,12 @@ def _render_nl_repair_section(nl_bench: dict[str, Any]) -> str:
         return ""
 
     picked: list[dict[str, Any]] = []
-    passed_case = next((c for c in repaired if c.get("validation_passed")), None)
-    failed_case = next((c for c in repaired if not c.get("validation_passed")), None)
+    passed_case = next(
+        (c for c in repaired if c.get("validation_passed") and c.get("smoke_sim_ok")), None
+    )
+    failed_case = next(
+        (c for c in repaired if not (c.get("validation_passed") and c.get("smoke_sim_ok"))), None
+    )
     for cand in (passed_case, failed_case):
         if cand is not None and cand not in picked:
             picked.append(cand)

@@ -205,7 +205,7 @@ jobs:
             "03_仪表盘与验收手册/heterobus_dse_walkthrough.md" \
             --target "${GITHUB_SHA}" \
             --title "HeteroBus-DSE ${BASE_TAG} — Linux x86_64 (QuickThreads + Complete Thesis Bundle)" \
-            --notes "Precompiled Accellera SystemC 3.0.1 (QuickThreads, fork-isolated worker) + C++ GTest (14/14 PASS) + Pytest (17/17 PASS) + thesis, slides, video, and dashboard."
+            --notes "Precompiled Accellera SystemC 3.0.1 (QuickThreads, fork-isolated worker) + C++ GTest (14/14 PASS) + Pytest (26/26 PASS) + thesis, slides, video, and dashboard."
 
           gh release create "${WIN_TAG}" \
             "${WIN_PKG}" \
@@ -215,4 +215,4 @@ jobs:
             "03_仪表盘与验收手册/heterobus_dse_walkthrough.md" \
             --target "${GITHUB_SHA}" \
             --title "HeteroBus-DSE ${BASE_TAG} — Windows x86_64 (MSVC Static WinFiber)" \
-            --notes "Standalone statically linked Windows x64 binaries (heterobus_sc_worker.exe / heterobus_sc_cli.exe / heterobus_tests.exe) using Win32 CreateProcessW child isolation + SystemC 3.0.1 WinFiber + C++ GTest (14/14 PASS) + Pytest (17/17 PASS)."
+            --notes "Standalone statically linked Windows x64 binaries (heterobus_sc_worker.exe / heterobus_sc_cli.exe / heterobus_tests.exe) using Win32 CreateProcessW child isolation + SystemC 3.0.1 WinFiber + C++ GTest (14/14 PASS) + Pytest (26/26 PASS)."

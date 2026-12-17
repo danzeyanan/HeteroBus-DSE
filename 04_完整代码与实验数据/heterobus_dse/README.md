@@ -12,7 +12,7 @@ C++17 Accellera SystemC 3.0.1 TLM-2.0 × Python 异构片上总线仿真与设�
 - **无量纲成本代理（`configs/calibration/default_cost_weights.yaml`）**：用于早期架构方案的相对代价排序（包含 `freq^1.4`、拓扑连接复杂度与容量项）。由于尚未绑定具体工艺库与综合网表，不代表实际硅片面积（$\text{mm}^2$）或功耗（$\text{mW}$）。
 - **实验审计与可复现机制**：
   - 按 `(algorithm, seed)` 独立空缓存运行并落盘 `RunManifest`（记录 worker SHA-256 与实际墙钟耗时 `sim_wall_s`）。
-  - 双负载 DSE 与 50 例 `NL2Template` 基准均保留 `results/llm_sessions/*.jsonl` 与 SHA-256 键控 `configs/llm_replay_cache.json`。
+  - 双负载 DSE 与 50 例 `NL2Template` 基准保留 `results/llm_sessions/*.jsonl` 与 `configs/llm_replay_cache.json`（历史 `510` 条记录采自 `v1.1.0` 单轮基线；当前在线推理已升级为多轮前缀缓存、批量热启动 `batch_size=4` 及 `BridgeConfig` 提示）。
   - 通过 `tools/forbid_fabrication.py` 与 `tools/check_claims.py` 校验实验产物与日志一致性。
 
 ## 构建与校验命令
