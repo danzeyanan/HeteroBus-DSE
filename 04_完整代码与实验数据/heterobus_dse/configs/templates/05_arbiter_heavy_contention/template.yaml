@@ -1,0 +1,93 @@
+name: "05_arbiter_heavy_contention"
+description: "Heavy mixed-criticality shared-bus contention workload for 6-arbiter fairness vs tail-latency sweep"
+architecture:
+  topology: "shared_bus"
+  tlm_mode: "TLM_AT"
+  bus_width_bits: 128
+  bus_freq_mhz: 800.0
+  split_rw_channels: false
+  arbiter: "AXI4_QOS"
+  arbiter_quantum_bytes: 256
+  arbiter_aging_cycles: 16
+  ingress_fifo_depth: 8
+  max_burst_beats: 16
+  bridge:
+    local_width_bits: 64
+    local_freq_mhz: 400.0
+    cdc_sync_cycles: 2
+    store_and_forward: true
+    local_masters: ["CPU"]
+  masters:
+    - id: "CPU"
+      kind: "CPU"
+      priority: 15
+      weight: 2
+      qos: 15
+      tdma_slot_cycles: 12
+      max_outstanding: 4
+    - id: "VPU"
+      kind: "VPU"
+      priority: 5
+      weight: 4
+      qos: 6
+      tdma_slot_cycles: 16
+      max_outstanding: 8
+    - id: "CIM"
+      kind: "CIM"
+      priority: 3
+      weight: 6
+      qos: 3
+      tdma_slot_cycles: 20
+      max_outstanding: 8
+      cim_macro:
+        array_rows: 256
+        array_cols: 256
+        weight_bits: 8
+        act_bits: 8
+        adc_cycles_per_step: 2
+        num_macros: 4
+        macro_freq_mhz: 500.0
+  slaves:
+    - id: "SRAM"
+      kind: "SimpleSRAM"
+      base_addr: 0
+      size_bytes: 33554432
+      read_latency_ns: 10.0
+      write_latency_ns: 12.0
+    - id: "DRAM"
+      kind: "BankedDRAM"
+      base_addr: 33554432
+      size_bytes: 134217728
+      num_banks: 8
+      row_size_bytes: 4096
+      page_policy: "open_page"
+      t_rp_ns: 14.0
+      t_rcd_ns: 14.0
+      t_cas_ns: 14.0
+workload:
+  name: "arbiter_heavy_contention"
+  tasks:
+    - {id: "cpu_0", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 0, total_bytes: 64, compute_time_ns: 5.0, qos: 15, tag: "cpu_ctrl"}
+    - {id: "cpu_1", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 64, total_bytes: 64, compute_time_ns: 5.0, qos: 15, deps: ["cpu_0"], tag: "cpu_ctrl"}
+    - {id: "cpu_2", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 128, total_bytes: 64, compute_time_ns: 5.0, qos: 15, deps: ["cpu_1"], tag: "cpu_ctrl"}
+    - {id: "cpu_3", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 192, total_bytes: 64, compute_time_ns: 5.0, qos: 15, deps: ["cpu_2"], tag: "cpu_ctrl"}
+    - {id: "cpu_4", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 256, total_bytes: 64, compute_time_ns: 5.0, qos: 15, deps: ["cpu_3"], tag: "cpu_ctrl"}
+    - {id: "cpu_5", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 320, total_bytes: 64, compute_time_ns: 5.0, qos: 15, deps: ["cpu_4"], tag: "cpu_ctrl"}
+    - {id: "cpu_6", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 384, total_bytes: 64, compute_time_ns: 5.0, qos: 15, deps: ["cpu_5"], tag: "cpu_ctrl"}
+    - {id: "cpu_7", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 448, total_bytes: 64, compute_time_ns: 5.0, qos: 15, deps: ["cpu_6"], tag: "cpu_ctrl"}
+    - {id: "cpu_8", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 512, total_bytes: 64, compute_time_ns: 5.0, qos: 15, deps: ["cpu_7"], tag: "cpu_ctrl"}
+    - {id: "cpu_9", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 576, total_bytes: 64, compute_time_ns: 5.0, qos: 15, deps: ["cpu_8"], tag: "cpu_ctrl"}
+    - {id: "cpu_10", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 640, total_bytes: 64, compute_time_ns: 5.0, qos: 15, deps: ["cpu_9"], tag: "cpu_ctrl"}
+    - {id: "cpu_11", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 704, total_bytes: 64, compute_time_ns: 5.0, qos: 15, deps: ["cpu_10"], tag: "cpu_ctrl"}
+    - {id: "cpu_12", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 768, total_bytes: 64, compute_time_ns: 5.0, qos: 15, deps: ["cpu_11"], tag: "cpu_ctrl"}
+    - {id: "cpu_13", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 832, total_bytes: 64, compute_time_ns: 5.0, qos: 15, deps: ["cpu_12"], tag: "cpu_ctrl"}
+    - {id: "cpu_14", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 896, total_bytes: 64, compute_time_ns: 5.0, qos: 15, deps: ["cpu_13"], tag: "cpu_ctrl"}
+    - {id: "cpu_15", master_id: "CPU", slave_id: "SRAM", op: "WRITE", base_addr: 960, total_bytes: 64, compute_time_ns: 5.0, qos: 15, deps: ["cpu_14"], tag: "cpu_ctrl"}
+    - {id: "vpu_0", master_id: "VPU", slave_id: "DRAM", op: "WRITE", base_addr: 33554432, total_bytes: 4096, compute_time_ns: 2.0, qos: 6, tag: "vpu_stream"}
+    - {id: "vpu_1", master_id: "VPU", slave_id: "DRAM", op: "WRITE", base_addr: 33558528, total_bytes: 4096, compute_time_ns: 2.0, qos: 6, deps: ["vpu_0"], tag: "vpu_stream"}
+    - {id: "vpu_2", master_id: "VPU", slave_id: "DRAM", op: "WRITE", base_addr: 33562624, total_bytes: 4096, compute_time_ns: 2.0, qos: 6, deps: ["vpu_1"], tag: "vpu_stream"}
+    - {id: "vpu_3", master_id: "VPU", slave_id: "DRAM", op: "WRITE", base_addr: 33566720, total_bytes: 4096, compute_time_ns: 2.0, qos: 6, deps: ["vpu_2"], tag: "vpu_stream"}
+    - {id: "cim_0", master_id: "CIM", slave_id: "DRAM", op: "WRITE", base_addr: 33600000, total_bytes: 8192, compute_time_ns: 2.0, qos: 3, tag: "cim_weight_reload"}
+    - {id: "cim_1", master_id: "CIM", slave_id: "DRAM", op: "WRITE", base_addr: 33608192, total_bytes: 8192, compute_time_ns: 2.0, qos: 3, deps: ["cim_0"], tag: "cim_weight_reload"}
+    - {id: "cim_2", master_id: "CIM", slave_id: "DRAM", op: "WRITE", base_addr: 33616384, total_bytes: 8192, compute_time_ns: 2.0, qos: 3, deps: ["cim_1"], tag: "cim_weight_reload"}
+    - {id: "cim_3", master_id: "CIM", slave_id: "DRAM", op: "WRITE", base_addr: 33624576, total_bytes: 8192, compute_time_ns: 2.0, qos: 3, deps: ["cim_2"], tag: "cim_weight_reload"}

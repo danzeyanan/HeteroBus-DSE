@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import time
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -112,6 +111,32 @@ class EvalRecord:
         )
         return d
 
+    @classmethod
+    def from_summary_dict(cls, d: dict[str, Any]) -> EvalRecord:
+        dp = DesignPoint(
+            topology=str(d["topology"]),
+            arbiter=str(d["arbiter"]),
+            bus_width_bits=int(d["bus_width_bits"]),
+            bus_freq_mhz=float(d["bus_freq_mhz"]),
+            max_burst_beats=int(d["max_burst_beats"]),
+            ingress_fifo_depth=int(d["ingress_fifo_depth"]),
+            cim_num_macros=int(d["cim_num_macros"]),
+            split_rw_channels=bool(d["split_rw_channels"]),
+        )
+        return cls(
+            eval_idx=int(d["eval_idx"]),
+            design=dp,
+            feasible=bool(d["feasible"]),
+            pruned_by_f0=bool(d.get("pruned_by_f0", False)),
+            throughput_gbps=float(d["throughput_gbps"]),
+            normalized_cost=float(d["normalized_cost"]),
+            cpu_p99_ns=float(d["cpu_p99_ns"]),
+            bus_utilization=float(d["bus_utilization"]),
+            cim_weight_reload_ratio=float(d["cim_weight_reload_ratio"]),
+            jains_fairness=float(d["jains_fairness"]),
+            result=None,
+        )
+
 
 def apply_design_point(base_arch: ArchitectureSpec, dp: DesignPoint) -> ArchitectureSpec:
     arch = base_arch.model_copy(deep=True)
@@ -129,7 +154,7 @@ def apply_design_point(base_arch: ArchitectureSpec, dp: DesignPoint) -> Architec
 
 
 class DseEvaluator:
-    """Per-run isolated Fidelity-0 + SystemC AT Fidelity-1 evaluator with real measured sim_wall_s."""
+    """Per-run isolated Fidelity-0 + SystemC AT evaluator with measured sim_wall_s."""
 
     def __init__(
         self,
@@ -150,39 +175,37 @@ class DseEvaluator:
         self.cost_weights = cost_weights
         self.min_throughput_floor_gbps = min_throughput_floor_gbps
         self.deadline_ns = deadline_ns
-        # Default: independent empty cache per evaluator instance (fixes E9)
         self._cache: dict[tuple[Any, ...], EvalRecord] = shared_cache if shared_cache is not None else {}
         self.max_layers = max_layers
         self.eval_count = 0
         self.cache_hits = 0
         self.sim_wall_s = 0.0
 
-    def evaluate(self, dp: DesignPoint) -> EvalRecord:
-        k = dp.key()
-        if k in self._cache:
-            cached = self._cache[k]
-            self.eval_count += 1
-            self.cache_hits += 1
-            return EvalRecord(
-                eval_idx=self.eval_count,
-                design=cached.design,
-                feasible=cached.feasible,
-                pruned_by_f0=cached.pruned_by_f0,
-                throughput_gbps=cached.throughput_gbps,
-                normalized_cost=cached.normalized_cost,
-                cpu_p99_ns=cached.cpu_p99_ns,
-                bus_utilization=cached.bus_utilization,
-                cim_weight_reload_ratio=cached.cim_weight_reload_ratio,
-                jains_fairness=cached.jains_fairness,
-                result=cached.result,
-            )
+    @staticmethod
+    def _clone_with_idx(cached: EvalRecord, eval_idx: int) -> EvalRecord:
+        return EvalRecord(
+            eval_idx=eval_idx,
+            design=cached.design,
+            feasible=cached.feasible,
+            pruned_by_f0=cached.pruned_by_f0,
+            throughput_gbps=cached.throughput_gbps,
+            normalized_cost=cached.normalized_cost,
+            cpu_p99_ns=cached.cpu_p99_ns,
+            bus_utilization=cached.bus_utilization,
+            cim_weight_reload_ratio=cached.cim_weight_reload_ratio,
+            jains_fairness=cached.jains_fairness,
+            result=cached.result,
+        )
 
-        self.eval_count += 1
+    def _prepare_eval(
+        self, dp: DesignPoint
+    ) -> tuple[ArchitectureSpec, float, WorkloadSpec, EvalRecord | None]:
         arch = apply_design_point(self.base_arch, dp)
         cost, _ = compute_normalized_cost(arch, self.cost_weights)
-
         if self.nn_layers is not None:
-            wl, _ = compile_nn_layers_to_dag(self.nn_layers[0], self.nn_layers[1], arch, max_layers=self.max_layers)
+            wl, _ = compile_nn_layers_to_dag(
+                self.nn_layers[0], self.nn_layers[1], arch, max_layers=self.max_layers
+            )
         elif self.fixed_workload is not None:
             wl = self.fixed_workload
         else:
@@ -197,8 +220,8 @@ class DseEvaluator:
             arch, total_bytes, min_throughput_gbps=eff_floor
         )
         if not ok_f0:
-            rec = EvalRecord(
-                eval_idx=self.eval_count,
+            pruned = EvalRecord(
+                eval_idx=0,
                 design=dp,
                 feasible=False,
                 pruned_by_f0=True,
@@ -210,18 +233,17 @@ class DseEvaluator:
                 jains_fairness=0.0,
                 result=None,
             )
-            self._cache[k] = rec
-            return rec
+            return arch, cost, wl, pruned
+        return arch, cost, wl, None
 
-        t0 = time.perf_counter()
-        res = self.pool.run(SimulationRequest(architecture=arch, workload=wl))
-        self.sim_wall_s += time.perf_counter() - t0
-
+    @staticmethod
+    def _record_from_sim(
+        eval_idx: int, dp: DesignPoint, cost: float, res: SimulationResult
+    ) -> EvalRecord:
         cpu_m = next((m for m in res.masters.values() if m.kind == "CPU"), None)
-        # Never substitute another master's p99 when CPU has 0 transactions (fixes E8)
         cpu_p99 = cpu_m.p99_latency_ns if (cpu_m and cpu_m.transactions > 0) else 0.0
-        rec = EvalRecord(
-            eval_idx=self.eval_count,
+        return EvalRecord(
+            eval_idx=eval_idx,
             design=dp,
             feasible=(res.status == "ok"),
             pruned_by_f0=False,
@@ -233,6 +255,25 @@ class DseEvaluator:
             jains_fairness=res.jains_fairness_index,
             result=res,
         )
+
+    def evaluate(self, dp: DesignPoint) -> EvalRecord:
+        k = dp.key()
+        if k in self._cache:
+            self.eval_count += 1
+            self.cache_hits += 1
+            return self._clone_with_idx(self._cache[k], self.eval_count)
+
+        self.eval_count += 1
+        arch, cost, wl, pruned = self._prepare_eval(dp)
+        if pruned is not None:
+            rec = self._clone_with_idx(pruned, self.eval_count)
+            self._cache[k] = rec
+            return rec
+
+        t0 = time.perf_counter()
+        res = self.pool.run(SimulationRequest(architecture=arch, workload=wl))
+        self.sim_wall_s += time.perf_counter() - t0
+        rec = self._record_from_sim(self.eval_count, dp, cost, res)
         self._cache[k] = rec
         return rec
 
@@ -242,89 +283,34 @@ class DseEvaluator:
             return [self.evaluate(dp) for dp in dps]
 
         pending: list[tuple[DesignPoint, ArchitectureSpec, float, WorkloadSpec]] = []
-        seen_batch: set[tuple[Any, ...]] = set()
+        fresh_keys: set[tuple[Any, ...]] = set()
         for dp in dps:
             k = dp.key()
-            if k in self._cache or k in seen_batch:
+            if k in self._cache or k in fresh_keys:
                 continue
-            seen_batch.add(k)
-            arch = apply_design_point(self.base_arch, dp)
-            cost, _ = compute_normalized_cost(arch, self.cost_weights)
-            if self.nn_layers is not None:
-                wl, _ = compile_nn_layers_to_dag(
-                    self.nn_layers[0], self.nn_layers[1], arch, max_layers=self.max_layers
-                )
-            elif self.fixed_workload is not None:
-                wl = self.fixed_workload
-            else:
-                raise ValueError("DseEvaluator requires either nn_layers or fixed_workload.")
-            total_bytes = sum(t.total_bytes for t in wl.tasks)
-            eff_floor = self.min_throughput_floor_gbps
-            if self.deadline_ns is not None and self.deadline_ns > 0:
-                eff_floor = max(eff_floor, float(total_bytes) / self.deadline_ns)
-            ok_f0, _ = analytical_feasibility_upper_bound(arch, total_bytes, min_throughput_gbps=eff_floor)
-            if not ok_f0:
-                self._cache[k] = EvalRecord(
-                    eval_idx=0,
-                    design=dp,
-                    feasible=False,
-                    pruned_by_f0=True,
-                    throughput_gbps=0.0,
-                    normalized_cost=cost,
-                    cpu_p99_ns=1e5,
-                    bus_utilization=0.0,
-                    cim_weight_reload_ratio=0.0,
-                    jains_fairness=0.0,
-                    result=None,
-                )
+            fresh_keys.add(k)
+            arch, cost, wl, pruned = self._prepare_eval(dp)
+            if pruned is not None:
+                self._cache[k] = pruned
             else:
                 pending.append((dp, arch, cost, wl))
 
         if pending:
-            def _run_one(item: tuple[DesignPoint, ArchitectureSpec, float, WorkloadSpec]) -> tuple[DesignPoint, float, SimulationResult, float]:
-                dp_i, arch_i, cost_i, wl_i = item
-                t0 = time.perf_counter()
-                res_i = self.pool.run(SimulationRequest(architecture=arch_i, workload=wl_i))
-                return dp_i, cost_i, res_i, time.perf_counter() - t0
+            reqs = [SimulationRequest(architecture=arch_i, workload=wl_i) for _, arch_i, _, wl_i in pending]
+            t0 = time.perf_counter()
+            sim_results = self.pool.run_batch(reqs)
+            self.sim_wall_s += time.perf_counter() - t0
+            for (dp_i, _, cost_i, _), res_i in zip(pending, sim_results):
+                self._cache[dp_i.key()] = self._record_from_sim(0, dp_i, cost_i, res_i)
 
-            with ThreadPoolExecutor(max_workers=min(self.pool.num_workers, len(pending))) as ex:
-                for dp_i, cost_i, res_i, dt_i in ex.map(_run_one, pending):
-                    self.sim_wall_s += dt_i
-                    cpu_m = next((m for m in res_i.masters.values() if m.kind == "CPU"), None)
-                    cpu_p99 = cpu_m.p99_latency_ns if (cpu_m and cpu_m.transactions > 0) else 0.0
-                    self._cache[dp_i.key()] = EvalRecord(
-                        eval_idx=0,
-                        design=dp_i,
-                        feasible=(res_i.status == "ok"),
-                        pruned_by_f0=False,
-                        throughput_gbps=res_i.system_throughput_gbps,
-                        normalized_cost=cost_i,
-                        cpu_p99_ns=cpu_p99,
-                        bus_utilization=res_i.bus_utilization,
-                        cim_weight_reload_ratio=res_i.cim_weight_reload_ratio,
-                        jains_fairness=res_i.jains_fairness_index,
-                        result=res_i,
-                    )
-
-        # Replay in original order so eval_count and cache_hits match sequential accounting
         out: list[EvalRecord] = []
         for dp in dps:
-            cached = self._cache[dp.key()]
+            k = dp.key()
             self.eval_count += 1
-            out.append(
-                EvalRecord(
-                    eval_idx=self.eval_count,
-                    design=cached.design,
-                    feasible=cached.feasible,
-                    pruned_by_f0=cached.pruned_by_f0,
-                    throughput_gbps=cached.throughput_gbps,
-                    normalized_cost=cached.normalized_cost,
-                    cpu_p99_ns=cached.cpu_p99_ns,
-                    bus_utilization=cached.bus_utilization,
-                    cim_weight_reload_ratio=cached.cim_weight_reload_ratio,
-                    jains_fairness=cached.jains_fairness,
-                    result=cached.result,
-                )
-            )
+            if k in fresh_keys:
+                fresh_keys.remove(k)
+            else:
+                self.cache_hits += 1
+            out.append(self._clone_with_idx(self._cache[k], self.eval_count))
         return out
 

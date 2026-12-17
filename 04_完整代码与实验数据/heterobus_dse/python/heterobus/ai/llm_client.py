@@ -1,4 +1,4 @@
-"""Honest LLM Protocol Client (OpenAI-compatible / DeepSeek API) with Live-Only SHA-256 Verified Replay."""
+"""LLM Protocol Client (OpenAI-compatible / DeepSeek API) with SHA-256 Verified Replay."""
 
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
 
 
 class ReplayEntry(BaseModel):
-    """Strictly validated live-recorded replay entry (synthetic entries are rejected)."""
+    """Validated live-recorded replay entry (synthetic entries are rejected)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -146,9 +146,30 @@ class LLMClient:
             existing.update(validated)
             _atomic_write_json(cache_path, existing)
 
+    @staticmethod
+    def session_jsonl_to_replay_entries(session_path: Path) -> dict[str, dict[str, Any]]:
+        """Extract live replay cache entries from a session JSONL log file."""
+        entries: dict[str, dict[str, Any]] = {}
+        if not session_path.exists():
+            return entries
+        for line in session_path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            entries[str(row["key"])] = {
+                "source": "live",
+                "api_model_id": row["api_model_id"],
+                "recorded_at": row["recorded_at"],
+                "request_sha256": row["request_sha256"],
+                "raw_response": row["raw_response"],
+                "usage": row["usage"],
+                "latency_ms": row["latency_ms"],
+            }
+        return entries
+
     @property
     def mode(self) -> str:
-        """Return honest execution mode: 'live', 'replay', or 'offline'."""
+        """Return execution mode: 'live', 'replay', or 'offline'."""
         if not self.offline_mode:
             return "live"
         if self._replay_map:

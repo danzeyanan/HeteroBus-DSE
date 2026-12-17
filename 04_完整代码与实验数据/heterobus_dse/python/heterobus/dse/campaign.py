@@ -1,4 +1,4 @@
-"""Multi-seed DSE Campaign Orchestrator with independent caches, union-frozen HV, Holm & A12 stats."""
+"""Multi-seed DSE campaign runner with independent caches, union-frozen HV, Holm & A12 stats."""
 
 from __future__ import annotations
 
@@ -57,88 +57,78 @@ class CampaignSummary:
     sim_times_s: dict[str, list[float]] = field(default_factory=dict)
 
 
-def run_multi_seed_campaign(
-    evaluator_factory: Any,
-    algorithms: list[str],
-    seeds: list[int],
-    budget: int = 40,
-    db_path: Path | None = None,
+def dispatch_algorithm(
+    algo: str,
+    evaluator: DseEvaluator,
+    budget: int,
+    seed: int,
+    *,
     llm_client: LLMClient | None = None,
     workload_label: str = "",
+    warmstart_rounds: int | None = None,
+    batch_size: int = 4,
+) -> list[EvalRecord]:
+    """Run a single seed of a canonical DSE algorithm against an isolated evaluator."""
+    ws_rounds = min(12, max(6, budget // 3)) if warmstart_rounds is None else warmstart_rounds
+    if algo == "Sobol":
+        return run_sobol_explorer(evaluator, budget=budget, seed=seed)
+    if algo == "NSGA-II":
+        return run_nsga2_explorer(evaluator, budget=budget, seed=seed)
+    if algo == "MOTPE":
+        return run_motpe_explorer(evaluator, budget=budget, seed=seed)
+    if algo == "BoTorch-qNEHVI":
+        return run_botorch_qnehvi_explorer(evaluator, budget=budget, seed=seed)
+    if algo == "BlackBox-1Opt":
+        return run_blackbox_1opt_explorer(evaluator, budget=budget, seed=seed)
+    if algo == "BlackBox-LLM":
+        return run_blackbox_llm_dse(
+            evaluator,
+            budget=budget,
+            seed=seed,
+            warmstart_rounds=ws_rounds,
+            llm_client=llm_client or LLMClient(),
+            workload_label=workload_label,
+            batch_size=batch_size,
+        )
+    if algo == "Rule-Trace-Hybrid":
+        return run_trace_guided_hybrid_dse(
+            evaluator,
+            budget=budget,
+            seed=seed,
+            warmstart_rounds=ws_rounds,
+            llm_client=None,
+            workload_label=workload_label,
+        )
+    if algo == "LLM-Trace-Hybrid":
+        return run_trace_guided_hybrid_dse(
+            evaluator,
+            budget=budget,
+            seed=seed,
+            warmstart_rounds=ws_rounds,
+            llm_client=llm_client or LLMClient(),
+            workload_label=workload_label,
+            batch_size=batch_size,
+        )
+    raise ValueError(f"Unknown DSE algorithm: {algo}")
+
+
+def summarize_campaign(
+    algorithms: list[str],
+    seeds: list[int],
+    budget: int,
+    raw_records: dict[str, list[list[EvalRecord]]],
+    *,
+    wall_times_s: dict[str, list[float]] | None = None,
+    sim_times_s: dict[str, list[float]] | None = None,
 ) -> CampaignSummary:
-    """Run all selected algorithms across seeds with independent caches and union-frozen HV."""
-    raw_records: dict[str, list[list[EvalRecord]]] = {a: [] for a in algorithms}
+    """Compute union-frozen HV curves, Holm-Bonferroni p-values, A12, Pareto front, and knee point."""
     all_records: dict[str, list[EvalRecord]] = {a: [] for a in algorithms}
-    wall_times_s: dict[str, list[float]] = {a: [] for a in algorithms}
-    sim_times_s: dict[str, list[float]] = {a: [] for a in algorithms}
     pooled: list[EvalRecord] = []
-
-    def _run_seed(algo: str, seed: int) -> tuple[list[EvalRecord], float, float]:
-        ev: DseEvaluator = evaluator_factory()
-        t0 = time.perf_counter()
-        if algo == "Sobol":
-            recs = run_sobol_explorer(ev, budget=budget, seed=seed)
-        elif algo == "NSGA-II":
-            recs = run_nsga2_explorer(ev, budget=budget, seed=seed)
-        elif algo == "MOTPE":
-            recs = run_motpe_explorer(ev, budget=budget, seed=seed)
-        elif algo == "BoTorch-qNEHVI":
-            recs = run_botorch_qnehvi_explorer(ev, budget=budget, seed=seed)
-        elif algo == "BlackBox-1Opt":
-            recs = run_blackbox_1opt_explorer(ev, budget=budget, seed=seed)
-        elif algo == "BlackBox-LLM":
-            client = llm_client or LLMClient()
-            recs = run_blackbox_llm_dse(
-                ev,
-                budget=budget,
-                seed=seed,
-                warmstart_rounds=min(12, max(6, budget // 3)),
-                llm_client=client,
-                workload_label=workload_label,
-            )
-        elif algo in ("Trace-Rule-Hybrid", "Rule-Trace-Hybrid", "Rule-Trace-WarmStart", "Trace-Hybrid-DSE"):
-            recs = run_trace_guided_hybrid_dse(
-                ev,
-                budget=budget,
-                seed=seed,
-                warmstart_rounds=min(12, max(6, budget // 3)),
-                llm_client=None,
-                workload_label=workload_label,
-            )
-        elif algo in ("LLM-Trace-Hybrid", "LLM-Trace-WarmStart"):
-            client = llm_client or LLMClient()
-            recs = run_trace_guided_hybrid_dse(
-                ev,
-                budget=budget,
-                seed=seed,
-                warmstart_rounds=min(12, max(6, budget // 3)),
-                llm_client=client,
-                workload_label=workload_label,
-            )
-        else:
-            raise ValueError(f"Unknown DSE algorithm: {algo}")
-        return recs, (time.perf_counter() - t0), ev.sim_wall_s
-
     for algo in algorithms:
-        algo_t0 = time.perf_counter()
-        if algo == "BoTorch-qNEHVI":
-            # BoTorch uses torch.manual_seed + internal batch pool parallelism
-            seed_results = [_run_seed(algo, seed) for seed in seeds]
-        else:
-            with ThreadPoolExecutor(max_workers=min(2, max(1, len(seeds)))) as ex:
-                seed_results = list(ex.map(lambda s: _run_seed(algo, s), seeds))
-        for recs, w_s, s_s in seed_results:
-            wall_times_s[algo].append(w_s)
-            sim_times_s[algo].append(s_s)
-            raw_records[algo].append(recs)
+        for recs in raw_records[algo]:
             all_records[algo].extend(recs)
             pooled.extend(recs)
-        print(
-            f"[campaign] {algo}: {len(seeds)} seeds done in {time.perf_counter() - algo_t0:.1f}s",
-            flush=True,
-        )
 
-    # Freeze normalization bounds across the union of all campaign evaluations (no truncation)
     frozen_bounds = compute_frozen_bounds(pooled)
     hv_curves: dict[str, list[list[float]]] = {a: [] for a in algorithms}
     final_hvs: dict[str, list[float]] = {a: [] for a in algorithms}
@@ -151,14 +141,7 @@ def run_multi_seed_campaign(
             final_hvs[algo].append(compute_hypervolume(recs, bounds=frozen_bounds))
 
     primary_hybrid = ""
-    for candidate_name in (
-        "LLM-Trace-Hybrid",
-        "LLM-Trace-WarmStart",
-        "Rule-Trace-Hybrid",
-        "Trace-Rule-Hybrid",
-        "Rule-Trace-WarmStart",
-        "Trace-Hybrid-DSE",
-    ):
+    for candidate_name in ("LLM-Trace-Hybrid", "Rule-Trace-Hybrid"):
         if candidate_name in final_hvs:
             primary_hybrid = candidate_name
             break
@@ -171,12 +154,83 @@ def run_multi_seed_campaign(
             if algo == primary_hybrid:
                 continue
             _, pval = wilcoxon_ranksum_test(hyb, vals)
-            p_values[algo] = pval
-            a12_vals[algo] = vargha_delaney_a12(hyb, vals)
+            p_values[algo] = float(pval)
+            a12_vals[algo] = float(vargha_delaney_a12(hyb, vals))
     holm_p = holm_bonferroni_adjust(p_values)
 
     pf = pareto_front(pooled, bounds=frozen_bounds)
     knee = select_knee_point_topsis(pf, bounds=frozen_bounds)
+
+    return CampaignSummary(
+        algorithms=algorithms,
+        seeds=seeds,
+        budget=budget,
+        hv_curves=hv_curves,
+        final_hvs=final_hvs,
+        p_values_vs_hybrid=p_values,
+        primary_hybrid_name=primary_hybrid,
+        all_records=all_records,
+        pareto_records=pf,
+        knee_point=knee,
+        frozen_bounds=frozen_bounds,
+        holm_p_values_vs_hybrid=holm_p,
+        a12_vs_hybrid=a12_vals,
+        wall_times_s=wall_times_s if wall_times_s is not None else {a: [] for a in algorithms},
+        sim_times_s=sim_times_s if sim_times_s is not None else {a: [] for a in algorithms},
+    )
+
+
+def run_multi_seed_campaign(
+    evaluator_factory: Any,
+    algorithms: list[str],
+    seeds: list[int],
+    budget: int = 40,
+    db_path: Path | None = None,
+    llm_client: LLMClient | None = None,
+    workload_label: str = "",
+) -> CampaignSummary:
+    """Run all selected algorithms across seeds with independent caches and union-frozen HV."""
+    raw_records: dict[str, list[list[EvalRecord]]] = {a: [] for a in algorithms}
+    wall_times_s: dict[str, list[float]] = {a: [] for a in algorithms}
+    sim_times_s: dict[str, list[float]] = {a: [] for a in algorithms}
+
+    def _run_seed(algo: str, seed: int) -> tuple[list[EvalRecord], float, float]:
+        ev: DseEvaluator = evaluator_factory()
+        t0 = time.perf_counter()
+        recs = dispatch_algorithm(
+            algo,
+            ev,
+            budget=budget,
+            seed=seed,
+            llm_client=llm_client,
+            workload_label=workload_label,
+        )
+        return recs, (time.perf_counter() - t0), ev.sim_wall_s
+
+    for algo in algorithms:
+        algo_t0 = time.perf_counter()
+        if algo == "BoTorch-qNEHVI":
+            seed_results = [_run_seed(algo, seed) for seed in seeds]
+        else:
+            with ThreadPoolExecutor(max_workers=min(2, max(1, len(seeds)))) as ex:
+                seed_results = list(ex.map(lambda s: _run_seed(algo, s), seeds))
+        for recs, w_s, s_s in seed_results:
+            wall_times_s[algo].append(w_s)
+            sim_times_s[algo].append(s_s)
+            raw_records[algo].append(recs)
+        print(
+            f"[campaign] {algo}: {len(seeds)} seeds done in {time.perf_counter() - algo_t0:.1f}s",
+            flush=True,
+        )
+
+    summary = summarize_campaign(
+        algorithms=algorithms,
+        seeds=seeds,
+        budget=budget,
+        raw_records=raw_records,
+        wall_times_s=wall_times_s,
+        sim_times_s=sim_times_s,
+    )
 
     if db_path is not None:
         db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -216,23 +270,7 @@ def run_multi_seed_campaign(
         conn.commit()
         conn.close()
 
-    return CampaignSummary(
-        algorithms=algorithms,
-        seeds=seeds,
-        budget=budget,
-        hv_curves=hv_curves,
-        final_hvs=final_hvs,
-        p_values_vs_hybrid=p_values,
-        primary_hybrid_name=primary_hybrid,
-        all_records=all_records,
-        pareto_records=pf,
-        knee_point=knee,
-        frozen_bounds=frozen_bounds,
-        holm_p_values_vs_hybrid=holm_p,
-        a12_vs_hybrid=a12_vals,
-        wall_times_s=wall_times_s,
-        sim_times_s=sim_times_s,
-    )
+    return summary
 
 
 def export_campaign_json(summary: CampaignSummary, out_path: Path) -> None:

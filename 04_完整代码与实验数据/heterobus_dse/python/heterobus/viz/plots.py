@@ -355,32 +355,31 @@ def plot_fig7_pareto_topsis(
     return _save_multi(fig, out_dir, "fig7_pareto_frontier_topsis")
 
 
+ALGO_PALETTE: dict[str, str] = {
+    "LLM-Trace-Hybrid": "#d62728",
+    "Rule-Trace-Hybrid": "#8c564b",
+    "BoTorch-qNEHVI": "#1f77b4",
+    "MOTPE": "#2ca02c",
+    "NSGA-II": "#ff7f0e",
+    "BlackBox-1Opt": "#9467bd",
+    "BlackBox-LLM": "#9467bd",
+    "Sobol": "#7f7f7f",
+}
+
+
 def plot_fig8_hv_convergence(
     campaign: CampaignSummary,
     out_dir: Path,
 ) -> list[Path]:
     """Fig 8: Multi-Seed Hypervolume Convergence Shaded-Band Comparison + Holm/MWU p-values."""
     fig, ax = plt.subplots(figsize=(8.8, 4.6))
-    palette = {
-        "LLM-Trace-Hybrid": "#d62728",
-        "LLM-Trace-WarmStart": "#d62728",
-        "Rule-Trace-Hybrid": "#8c564b",
-        "Trace-Rule-Hybrid": "#8c564b",
-        "Trace-Hybrid-DSE": "#8c564b",
-        "BoTorch-qNEHVI": "#1f77b4",
-        "MOTPE": "#2ca02c",
-        "NSGA-II": "#ff7f0e",
-        "BlackBox-1Opt": "#9467bd",
-        "BlackBox-LLM": "#9467bd",
-        "Sobol": "#7f7f7f",
-    }
     x = np.arange(1, campaign.budget + 1)
     for algo in campaign.algorithms:
         mat = np.array(campaign.hv_curves[algo], dtype=np.float64)
         mean = mat.mean(axis=0)
         std = mat.std(axis=0)
-        col = palette.get(algo, "#333333")
-        lw = 2.4 if algo in ("LLM-Trace-Hybrid", "LLM-Trace-WarmStart") else 1.6
+        col = ALGO_PALETTE.get(algo, "#333333")
+        lw = 2.4 if algo == "LLM-Trace-Hybrid" else 1.6
         p_txt = ""
         if algo in campaign.p_values_vs_hybrid:
             p_txt = f" (p={campaign.p_values_vs_hybrid[algo]:.3f})"
@@ -395,6 +394,52 @@ def plot_fig8_hv_convergence(
     )
     ax.legend(loc="lower right", fontsize=8)
     fig.tight_layout()
+    return _save_multi(fig, out_dir, "fig8_hv_convergence_ablation")
+
+
+def plot_fig8_dual_workload_ablation(
+    llm_res: dict[str, Any],
+    vis_res: dict[str, Any],
+    out_dir: Path,
+    algorithms: list[str] | None = None,
+) -> list[Path]:
+    """Fig 8 (Dual-Panel): Multi-seed dual-workload 7-algorithm HV convergence & ablation."""
+    algos = algorithms or list(llm_res.get("hv_curves", {}).keys())
+    n_seeds = len(llm_res["seeds"])
+    fig, axes = plt.subplots(1, 2, figsize=(14.0, 5.4), dpi=300, sharey=False)
+    for ax, res, title in [
+        (axes[0], llm_res, f"(a) Edge-LLM Decode (TinyLlama Full, {n_seeds} Seeds)"),
+        (axes[1], vis_res, f"(b) Edge-Vision CNN (ResNet-18 Full, {n_seeds} Seeds)"),
+    ]:
+        xs = np.arange(1, res["budget"] + 1)
+        for algo in algos:
+            mat = np.array(res["hv_curves"][algo], dtype=float)
+            mean = mat.mean(axis=0)
+            std = mat.std(axis=0)
+            c = ALGO_PALETTE.get(algo, "#333333")
+            lw = 2.6 if algo == "LLM-Trace-Hybrid" else 1.5
+            ls = "--" if algo in ("Rule-Trace-Hybrid", "BlackBox-LLM") else "-"
+            p_str = ""
+            if algo != "LLM-Trace-Hybrid":
+                pv = res["holm_adjusted_p_values"][algo]
+                p_str = f" (p_holm={pv:.3f})"
+            label = f"{algo}: {mean[-1]:.3f}±{std[-1]:.3f}{p_str}"
+            ax.plot(xs, mean, color=c, lw=lw, ls=ls, label=label)
+            ax.fill_between(xs, np.maximum(0.0, mean - std), mean + std, color=c, alpha=0.10)
+
+        ax.set_title(title, fontweight="bold", fontsize=10.5)
+        ax.set_xlabel("SystemC AT Evaluation Budget (N)")
+        ax.set_ylabel("3D Normalized Hypervolume (Union-Frozen, Higher is Better)")
+        ax.grid(True, alpha=0.3)
+        ax.legend(loc="lower right", fontsize=7.5, framealpha=0.92)
+
+    fig.suptitle(
+        f"Fig 8. Dual-Workload Multi-Seed ({n_seeds} Seeds) 7-Algorithm DSE Convergence & Ablation",
+        fontweight="bold",
+        fontsize=12,
+        y=0.99,
+    )
+    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.96))
     return _save_multi(fig, out_dir, "fig8_hv_convergence_ablation")
 
 

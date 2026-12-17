@@ -350,16 +350,6 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
 
-  .prompt-box {
-    margin-top: 20px;
-    padding: 14px 16px;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-  }
-
   .lightbox {
     position: fixed;
     inset: 0;
@@ -475,7 +465,7 @@
   <main class="shell">
     <section class="page-header">
       <h1>基于事务级仿真的异构芯片总线架构设计空间探索</h1>
-      <p>底层采用 C++17 Accellera SystemC 3.0.1 TLM-2.0（QuickThreads 用户态纤程引擎与进程隔离池），结合容量受限存内计算 Tiling 编译、四象限时间轴归因与大模型轨迹引导多目标寻优。</p>
+      <p>底层采用 C++17 Accellera SystemC 3.0.1 TLM-2.0（QuickThreads 用户态纤程引擎与进程隔离池），结合容量受限存内计算 Tiling 编译、六态正交挂钟时间归因与大模型轨迹引导多目标寻优。</p>
     </section>
 
     <section class="kpi-strip" data-section="overview">
@@ -578,7 +568,7 @@
           </div>
           <figcaption>
             <h3>三类互连拓扑跨场景性能对比</h3>
-            <p>展示 Shared Bus、真实两级 BridgeSC 分层总线与 Crossbar 在三类异构负载下的系统吞吐与 CPU P99 尾延迟。</p>
+            <p>展示 Shared Bus、两级 BridgeSC 分层总线与 Crossbar 在三类异构负载下的系统吞吐与 CPU P99 尾延迟。</p>
           </figcaption>
         </figure>
         <figure class="media-panel" data-lightbox-id="fig3_arbiter_fairness_latency">
@@ -634,8 +624,8 @@
             <thead>
               <tr>
                 <th>优化算法</th>
-                <th>10-Seed 超体积 (均值 ± 标准差)</th>
-                <th>Holm 校正 p 值 / A12 (对比 Hybrid)</th>
+                <th id="dse-hv-col-header">多种子超体积 (均值 ± 标准差)</th>
+                <th>Mann–Whitney U 秩和 p 值 (对比 Hybrid)</th>
                 <th>总耗时 (s/seed)</th>
                 <th>优化器开销 (s)</th>
                 <th>LLM 调用 / Tokens</th>
@@ -663,7 +653,7 @@
           </div>
           <figcaption>
             <h3>双负载多种子 7 算法 DSE 消融收敛曲线</h3>
-            <p>基于并集冻结归一化空间与 Holm 校正检验，对比真实 LLM-Trace-Hybrid、BlackBox-LLM、Rule-Trace-Hybrid、BoTorch-qNEHVI、MOTPE、NSGA-II 与 Sobol。</p>
+            <p>基于并集冻结归一化空间与 Holm 校正检验，对比 LLM-Trace-Hybrid、BlackBox-LLM、Rule-Trace-Hybrid、BoTorch-qNEHVI、MOTPE、NSGA-II 与 Sobol。</p>
           </figcaption>
         </figure>
       </div>
@@ -737,20 +727,24 @@
           </table>
         </div>
       </div>
-      <div class="prompt-box">
-        <strong>实测日志溯源：</strong>
-        Live per-case trace logged under results/llm_sessions/
-      </div>
       <div class="split-2">
         <div class="code-pane">
-          <div class="code-head err">第 1 轮输出示例（若触发校验）</div>
-          <pre class="json-pre">[]</pre>
+          <div class="code-head ok">M09_hier_qos_deep_fifo · 多约束混合场景 · 修复通过（修复 1 轮）</div>
+          <pre class="json-pre">Layer 0: Compiled via LLMClient (mode=live).
+Layer 1-2 validation failure #1: caught 1 Pydantic invariant errors.
+Layer 1-2 repair #1: LLM self-repair response received.
+Layer 1-2: Schema &amp; connectivity invariants passed (attempt 2).
+Layer 3: SystemC AT smoke test PASSED (76 bursts, 12.17 GB/s).</pre>
         </div>
         <div class="code-pane">
-          <div class="code-head ok">自修复后合法输出示例</div>
-          <pre class="json-pre">[]</pre>
-        </div>
-      </div>
+          <div class="code-head err">B03_hier_realtime · 基础合规场景 · 达上限仍失败（修复 2 轮）</div>
+          <pre class="json-pre">Layer 0: Compiled via LLMClient (mode=live).
+Layer 1-2 validation failure #1: caught 1 Pydantic invariant errors.
+Layer 1-2 repair #1: LLM self-repair response received.
+Layer 1-2 validation failure #2: caught 1 Pydantic invariant errors.
+Layer 1-2 repair #2: LLM self-repair response received.
+Layer 1-2 validation failure #3: caught 1 Pydantic invariant errors.</pre>
+        </div></div>
     </section>
   </main>
 
@@ -774,9 +768,8 @@
 <script>
 (function() {
   const dseData = {"edge_llm_decode": {"workload": "Edge-LLM Decode (TinyLlama)", "budget": 40, "seeds": [11, 22, 33, 44, 55, 66, 77, 88, 99, 101], "primary_hybrid_algorithm": "LLM-Trace-Hybrid", "api_models_seen": ["deepseek-flash"], "frozen_bounds": {"tp_min": 0.0, "tp_max": 16.14371, "cost_min": 0.0, "cost_max": 38.136315, "lat_min": 0.0, "lat_max": 554.4924}, "final_hv_stats": {"Sobol": {"mean": 1.0662033894418088, "std": 0.009159199222808879, "values": [1.0703198964562093, 1.0466030520378782, 1.0577651847363718, 1.075492954703766, 1.0802124678022995, 1.073087866292003, 1.068485496657579, 1.0630207023529255, 1.065385367634259, 1.061660905744798]}, "NSGA-II": {"mean": 1.0436551170929715, "std": 0.0281480095796641, "values": [1.084128992593568, 1.0385717978932925, 1.0163670780967655, 1.0827463487124318, 1.0455288102814468, 1.0824475712153037, 1.030501835946328, 1.02107508466669, 1.0028177600257313, 1.0323658914981562]}, "MOTPE": {"mean": 1.0970255517976233, "std": 0.03129995615427248, "values": [1.1239288358645538, 1.1355192223253305, 1.0943794594820284, 1.1093728233297164, 1.087694739379948, 1.0563604097338024, 1.1080089440587457, 1.0882312467162907, 1.1339801512932037, 1.0327796857926133]}, "BoTorch-qNEHVI": {"mean": 1.1046488316143968, "std": 0.016979051280295865, "values": [1.1252646835144, 1.1005604405658531, 1.1287378478745191, 1.1096144349609145, 1.116238822395998, 1.0920707866505195, 1.1040309954062861, 1.110203252759264, 1.0679293118751387, 1.091837740141075]}, "BlackBox-LLM": {"mean": 1.1003402856198932, "std": 0.008449344115827338, "values": [1.0911452180274384, 1.0861507572984728, 1.102928689082879, 1.1163230982230532, 1.097476880891321, 1.1045460530070532, 1.1079511906051196, 1.1022334011328665, 1.0918339681574405, 1.1028135997732886]}, "Rule-Trace-Hybrid": {"mean": 1.082822406970642, "std": 0.02195207903835001, "values": [1.0743416087630646, 1.0885857197867788, 1.1113436843754154, 1.0439142752333352, 1.1256589793010554, 1.075227846327881, 1.0867847239585113, 1.0815158881958498, 1.061231169752776, 1.079620174011753]}, "LLM-Trace-Hybrid": {"mean": 1.1164570943507843, "std": 0.009683603196673458, "values": [1.1192655312291295, 1.107911986798671, 1.1203264179502295, 1.1071492263577913, 1.1132184953085247, 1.128664033087954, 1.1306358806506074, 1.0974377192494946, 1.1219934855403817, 1.1179681673350594]}}, "wilcoxon_p_values_llm_hybrid_greater_than": {"Sobol": 9.133589555477501e-05, "NSGA-II": 9.133589555477501e-05, "MOTPE": 0.12066079650859002, "BoTorch-qNEHVI": 0.06061225150645831, "BlackBox-LLM": 0.002293196040126747, "Rule-Trace-Hybrid": 0.0018052571561648014}, "holm_adjusted_p_values": {"Sobol": 0.0005480153733286501, "NSGA-II": 0.0005480153733286501, "Rule-Trace-Hybrid": 0.007221028624659205, "BlackBox-LLM": 0.007221028624659205, "BoTorch-qNEHVI": 0.12122450301291662, "MOTPE": 0.12122450301291662}, "vargha_delaney_a12": {"Sobol": 1.0, "NSGA-II": 1.0, "MOTPE": 0.66, "BoTorch-qNEHVI": 0.71, "BlackBox-LLM": 0.88, "Rule-Trace-Hybrid": 0.89}, "cost_ledger": {"Sobol": {"mean_total_wall_s": 18.374, "mean_sim_wall_s": 65.299, "mean_opt_overhead_s": 0.0, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0, "mean_llm_latency_ms_per_seed": 0.0}, "NSGA-II": {"mean_total_wall_s": 22.903, "mean_sim_wall_s": 22.862, "mean_opt_overhead_s": 0.041, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0, "mean_llm_latency_ms_per_seed": 0.0}, "MOTPE": {"mean_total_wall_s": 16.543, "mean_sim_wall_s": 16.335, "mean_opt_overhead_s": 0.209, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0, "mean_llm_latency_ms_per_seed": 0.0}, "BoTorch-qNEHVI": {"mean_total_wall_s": 13.678, "mean_sim_wall_s": 26.664, "mean_opt_overhead_s": 0.0, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0, "mean_llm_latency_ms_per_seed": 0.0}, "BlackBox-LLM": {"mean_total_wall_s": 107.073, "mean_sim_wall_s": 13.893, "mean_opt_overhead_s": 93.18, "llm_calls_per_seed": 11.0, "llm_tokens_per_seed": 23900.0, "mean_llm_latency_ms_per_seed": 92974.8}, "Rule-Trace-Hybrid": {"mean_total_wall_s": 12.614, "mean_sim_wall_s": 12.393, "mean_opt_overhead_s": 0.22, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0, "mean_llm_latency_ms_per_seed": 0.0}, "LLM-Trace-Hybrid": {"mean_total_wall_s": 136.758, "mean_sim_wall_s": 13.985, "mean_opt_overhead_s": 122.773, "llm_calls_per_seed": 11.0, "llm_tokens_per_seed": 29047.9, "mean_llm_latency_ms_per_seed": 99299.5}}, "pareto_count": 141, "knee_point": {"topology": "shared_bus", "arbiter": "DRR", "bus_width_bits": 128, "bus_freq_mhz": 1000.0, "max_burst_beats": 16, "ingress_fifo_depth": 4, "cim_num_macros": 2, "split_rw_channels": true, "eval_idx": 18, "feasible": true, "pruned_by_f0": false, "throughput_gbps": 13.2527, "normalized_cost": 1.7575, "cpu_p99_ns": 74.0, "bus_utilization": 0.4665, "cim_weight_reload_ratio": 0.9502, "jains_fairness": 0.7979}}, "edge_vision_resnet18": {"workload": "Edge-Vision CNN (ResNet-18)", "budget": 40, "seeds": [11, 22, 33, 44, 55, 66, 77, 88, 99, 101], "primary_hybrid_algorithm": "LLM-Trace-Hybrid", "api_models_seen": ["deepseek-flash"], "frozen_bounds": {"tp_min": 0.0, "tp_max": 13.336155, "cost_min": 0.0, "cost_max": 38.136315, "lat_min": 0.0, "lat_max": 43118.1177}, "final_hv_stats": {"Sobol": {"mean": 1.1125931685292596, "std": 0.023589552237481295, "values": [1.1178767423499683, 1.0828604383196558, 1.067140499350965, 1.1343746385258162, 1.15062534966654, 1.0995180294461233, 1.115901097470864, 1.1040755373394293, 1.1288925261586327, 1.1246668266646012]}, "NSGA-II": {"mean": 1.0927859894678882, "std": 0.04811874198332415, "values": [1.1103245146310774, 1.0593865294456877, 1.1046724519387268, 1.180336476976782, 1.038345703620407, 1.0028704358710125, 1.113538075998545, 1.1283297371519012, 1.0708203207301978, 1.1192356483145451]}, "MOTPE": {"mean": 1.146932039491749, "std": 0.028780140580683955, "values": [1.113438757163299, 1.1681743883261666, 1.124169534250679, 1.1205259902537772, 1.177712826000057, 1.1622198318606645, 1.1895178009632261, 1.1531325346898473, 1.0993729274763047, 1.1610558039334684]}, "BoTorch-qNEHVI": {"mean": 1.1543095839445852, "std": 0.028709367542302446, "values": [1.1940459455220915, 1.163997664157987, 1.1780343343014208, 1.15099056089553, 1.1715377146874588, 1.1730719987010785, 1.1333663629559216, 1.1158515307964738, 1.0968091831755262, 1.1653905442523633]}, "BlackBox-LLM": {"mean": 1.1725017515260847, "std": 0.03815833641695641, "values": [1.1860425376525408, 1.1679563921624958, 1.090860611088272, 1.1224061383156565, 1.183833301040923, 1.1859899468200847, 1.2199129054214126, 1.2187249657970904, 1.1591889949691536, 1.1901017219932168]}, "Rule-Trace-Hybrid": {"mean": 1.1548165997213722, "std": 0.039805876603003956, "values": [1.1693889885070845, 1.1764414307562663, 1.2032342138721566, 1.1875719335898196, 1.1080310249783896, 1.153605770706231, 1.1577374169185461, 1.199397012735877, 1.1155067053795218, 1.0772514997698301]}, "LLM-Trace-Hybrid": {"mean": 1.145157492953351, "std": 0.05716601294989526, "values": [1.2110255537863948, 1.1748526739328236, 1.069207799710604, 1.0854379407031958, 1.1811613124626137, 1.1241688394671911, 1.081243047416657, 1.0945700651769106, 1.2145421081152417, 1.2153655887618788]}}, "wilcoxon_p_values_llm_hybrid_greater_than": {"Sobol": 0.19233653136775436, "NSGA-II": 0.05205494483011341, "MOTPE": 0.5150750115034222, "BoTorch-qNEHVI": 0.5451390554272223, "BlackBox-LLM": 0.87933920349141, "Rule-Trace-Hybrid": 0.5451390554272223}, "holm_adjusted_p_values": {"NSGA-II": 0.31232966898068043, "Sobol": 0.9616826568387717, "MOTPE": 1.0, "BoTorch-qNEHVI": 1.0, "Rule-Trace-Hybrid": 1.0, "BlackBox-LLM": 1.0}, "vargha_delaney_a12": {"Sobol": 0.62, "NSGA-II": 0.72, "MOTPE": 0.5, "BoTorch-qNEHVI": 0.49, "BlackBox-LLM": 0.35, "Rule-Trace-Hybrid": 0.49}, "cost_ledger": {"Sobol": {"mean_total_wall_s": 10.393, "mean_sim_wall_s": 37.735, "mean_opt_overhead_s": 0.0, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0, "mean_llm_latency_ms_per_seed": 0.0}, "NSGA-II": {"mean_total_wall_s": 12.11, "mean_sim_wall_s": 12.065, "mean_opt_overhead_s": 0.045, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0, "mean_llm_latency_ms_per_seed": 0.0}, "MOTPE": {"mean_total_wall_s": 9.689, "mean_sim_wall_s": 9.476, "mean_opt_overhead_s": 0.213, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0, "mean_llm_latency_ms_per_seed": 0.0}, "BoTorch-qNEHVI": {"mean_total_wall_s": 9.18, "mean_sim_wall_s": 16.29, "mean_opt_overhead_s": 0.0, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0, "mean_llm_latency_ms_per_seed": 0.0}, "BlackBox-LLM": {"mean_total_wall_s": 107.677, "mean_sim_wall_s": 9.708, "mean_opt_overhead_s": 97.97, "llm_calls_per_seed": 11.0, "llm_tokens_per_seed": 23648.1, "mean_llm_latency_ms_per_seed": 79146.8}, "Rule-Trace-Hybrid": {"mean_total_wall_s": 8.012, "mean_sim_wall_s": 7.774, "mean_opt_overhead_s": 0.238, "llm_calls_per_seed": 0.0, "llm_tokens_per_seed": 0.0, "mean_llm_latency_ms_per_seed": 0.0}, "LLM-Trace-Hybrid": {"mean_total_wall_s": 89.568, "mean_sim_wall_s": 8.164, "mean_opt_overhead_s": 81.403, "llm_calls_per_seed": 11.0, "llm_tokens_per_seed": 28938.3, "mean_llm_latency_ms_per_seed": 81192.5}}, "pareto_count": 117, "knee_point": {"topology": "shared_bus", "arbiter": "AXI4_QOS", "bus_width_bits": 128, "bus_freq_mhz": 1500.0, "max_burst_beats": 16, "ingress_fifo_depth": 4, "cim_num_macros": 2, "split_rw_channels": false, "eval_idx": 32, "feasible": true, "pruned_by_f0": false, "throughput_gbps": 11.2736, "normalized_cost": 2.3776, "cpu_p99_ns": 66.711, "bus_utilization": 0.5304, "cim_weight_reload_ratio": 0.8826, "jains_fairness": 0.6839}}};
-  const gallery = [{"id": "fig1_speed_accuracy_lt_at_simpy", "title": "仿真引擎速度与精度权衡", "desc": "对比 QuickThreads Release 编译下 SystemC AT、无竞争 LT 与语义对齐 SimPy 的核内时间/端到端耗时及吞吐差异。", "src": "figures/fig1_speed_accuracy_lt_at_simpy.png"}, {"id": "fig2_topology_comparison", "title": "三类互连拓扑跨场景性能对比", "desc": "展示 Shared Bus、真实两级 BridgeSC 分层总线与 Crossbar 在三类异构负载下的系统吞吐与 CPU P99 尾延迟。", "src": "figures/fig2_topology_comparison.png"}, {"id": "fig3_arbiter_fairness_latency", "title": "六种可插拔仲裁器公平性与尾延迟权衡", "desc": "半双工互斥条件下对比 FP、RR、WRR、DRR、TDMA 与 AXI4_QOS 的 Jain 带宽公平性与 CPU P99 尾延迟。", "src": "figures/fig3_arbiter_fairness_latency.png"}, {"id": "fig4_cim_weight_tiling_cliff", "title": "容量受限 CIM 权重驻留分块悬崖", "desc": "扫描片上 CIM 阵列容量（64 KB 至 2048 KB）对片外 DRAM 权重重载占比与系统吞吐的非线性影响。", "src": "figures/fig4_cim_weight_tiling_cliff.png"}, {"id": "fig5_crossover_phase_diagram", "title": "带宽受限 / 计算受限 / 存储受限二维相变图", "desc": "在总线位宽与计算尺度二维网格上提取对角阶梯相变边界，识别带宽受限、计算受限、存储受限与并发受限相区。", "src": "figures/fig5_crossover_phase_diagram.png"}, {"id": "fig6_four_quadrant_attribution", "title": "六态正交挂钟时间归因", "desc": "基于扫描线区间并集严格保证挂钟时间守恒（六态之和 = 活动窗口），量化计算、总线传输、存储排队/访问、仲裁等待与并发停顿。", "src": "figures/fig6_four_quadrant_attribution.png"}, {"id": "fig7_pareto_frontier_topsis", "title": "三维多目标帕累托前沿与 TOPSIS 膝点", "desc": "在吞吐量、归一化硬件成本代理（未标定无量纲假设）与 CPU P99 尾延迟三维空间提取非支配前沿及均衡推荐膝点。", "src": "figures/fig7_pareto_frontier_topsis.png"}, {"id": "fig8_hv_convergence_ablation", "title": "双负载多种子 7 算法 DSE 消融收敛曲线", "desc": "基于并集冻结归一化空间与 Holm 校正检验，对比真实 LLM-Trace-Hybrid、BlackBox-LLM、Rule-Trace-Hybrid、BoTorch-qNEHVI、MOTPE、NSGA-II 与 Sobol。", "src": "figures/fig8_hv_convergence_ablation.png"}, {"id": "pair1_topology_shared_vs_crossbar", "title": "同窗对比 1：Shared Bus 串行争抢 vs Crossbar 垂直并行重叠", "desc": "相同工作负载与 0–600 ns 时间窗下由 Perfetto Trace 直接渲染的实测事务并行与争抢波形。", "src": "screenshots/pair1_topology_shared_vs_crossbar.png"}, {"id": "pair2_outstanding_m1_vs_m8", "title": "同窗对比 2：Outstanding 深度 M=1 停顿 vs M=8 流水打满", "desc": "相同工作负载与 0–800 ns 时间窗下实测 Outstanding 并发深度对流水线掩盖内存延迟的影响。", "src": "screenshots/pair2_outstanding_m1_vs_m8.png"}, {"id": "pair3_vcd_signal_transitions", "title": "信号级 VCD 协同观测：bus.active_master 与 pending_reqs", "desc": "由 SystemC 仿真同步导出的 VCD 信号跳变波形，可用于核查仲裁切换、队列排空与反压时序。", "src": "screenshots/pair3_vcd_signal_transitions.png"}];
+  const gallery = [{"id": "fig1_speed_accuracy_lt_at_simpy", "title": "仿真引擎速度与精度权衡", "desc": "对比 QuickThreads Release 编译下 SystemC AT、无竞争 LT 与语义对齐 SimPy 的核内时间/端到端耗时及吞吐差异。", "src": "figures/fig1_speed_accuracy_lt_at_simpy.png"}, {"id": "fig2_topology_comparison", "title": "三类互连拓扑跨场景性能对比", "desc": "展示 Shared Bus、两级 BridgeSC 分层总线与 Crossbar 在三类异构负载下的系统吞吐与 CPU P99 尾延迟。", "src": "figures/fig2_topology_comparison.png"}, {"id": "fig3_arbiter_fairness_latency", "title": "六种可插拔仲裁器公平性与尾延迟权衡", "desc": "半双工互斥条件下对比 FP、RR、WRR、DRR、TDMA 与 AXI4_QOS 的 Jain 带宽公平性与 CPU P99 尾延迟。", "src": "figures/fig3_arbiter_fairness_latency.png"}, {"id": "fig4_cim_weight_tiling_cliff", "title": "容量受限 CIM 权重驻留分块悬崖", "desc": "扫描片上 CIM 阵列容量（64 KB 至 2048 KB）对片外 DRAM 权重重载占比与系统吞吐的非线性影响。", "src": "figures/fig4_cim_weight_tiling_cliff.png"}, {"id": "fig5_crossover_phase_diagram", "title": "带宽受限 / 计算受限 / 存储受限二维相变图", "desc": "在总线位宽与计算尺度二维网格上提取对角阶梯相变边界，识别带宽受限、计算受限、存储受限与并发受限相区。", "src": "figures/fig5_crossover_phase_diagram.png"}, {"id": "fig6_four_quadrant_attribution", "title": "六态正交挂钟时间归因", "desc": "基于扫描线区间并集严格保证挂钟时间守恒（六态之和 = 活动窗口），量化计算、总线传输、存储排队/访问、仲裁等待与并发停顿。", "src": "figures/fig6_four_quadrant_attribution.png"}, {"id": "fig7_pareto_frontier_topsis", "title": "三维多目标帕累托前沿与 TOPSIS 膝点", "desc": "在吞吐量、归一化硬件成本代理（未标定无量纲假设）与 CPU P99 尾延迟三维空间提取非支配前沿及均衡推荐膝点。", "src": "figures/fig7_pareto_frontier_topsis.png"}, {"id": "fig8_hv_convergence_ablation", "title": "双负载多种子 7 算法 DSE 消融收敛曲线", "desc": "基于并集冻结归一化空间与 Holm 校正检验，对比 LLM-Trace-Hybrid、BlackBox-LLM、Rule-Trace-Hybrid、BoTorch-qNEHVI、MOTPE、NSGA-II 与 Sobol。", "src": "figures/fig8_hv_convergence_ablation.png"}, {"id": "pair1_topology_shared_vs_crossbar", "title": "同窗对比 1：Shared Bus 串行争抢 vs Crossbar 垂直并行重叠", "desc": "相同工作负载与 0–600 ns 时间窗下由 Perfetto Trace 直接渲染的实测事务并行与争抢波形。", "src": "screenshots/pair1_topology_shared_vs_crossbar.png"}, {"id": "pair2_outstanding_m1_vs_m8", "title": "同窗对比 2：Outstanding 深度 M=1 停顿 vs M=8 流水打满", "desc": "相同工作负载与 0–800 ns 时间窗下实测 Outstanding 并发深度对流水线掩盖内存延迟的影响。", "src": "screenshots/pair2_outstanding_m1_vs_m8.png"}, {"id": "pair3_vcd_signal_transitions", "title": "信号级 VCD 协同观测：bus.active_master 与 pending_reqs", "desc": "由 SystemC 仿真同步导出的 VCD 信号跳变波形，可用于核查仲裁切换、队列排空与反压时序。", "src": "screenshots/pair3_vcd_signal_transitions.png"}];
 
-  // View tab switcher
   const viewTabs = document.querySelectorAll('.topbar .nav-tab');
   const sections = document.querySelectorAll('[data-section]');
   viewTabs.forEach(btn => {
@@ -794,11 +787,15 @@
     });
   });
 
-  // Dual-workload DSE table renderer
   function renderDseTable(wlKey) {
     const block = dseData[wlKey];
     const tbody = document.getElementById('dse-table-body');
     const kneeGrid = document.getElementById('knee-grid');
+    const hvHead = document.getElementById('dse-hv-col-header');
+    if (hvHead) {
+      const nSeeds = Array.isArray(block && block.seeds) ? block.seeds.length : 0;
+      hvHead.textContent = nSeeds > 0 ? `${nSeeds}-Seed 超体积 (均值 ± 标准差)` : '多种子超体积 (均值 ± 标准差)';
+    }
     if (!block || !block.final_hv_stats) {
       tbody.innerHTML = '<tr><td colspan="6">暂无该负载统计数据</td></tr>';
       kneeGrid.innerHTML = '';
@@ -828,7 +825,8 @@
         ? '基准 (Hybrid)'
         : (pv !== undefined ? `${Number(pv).toFixed(4)} (A12=${a12 !== undefined ? Number(a12).toFixed(2) : '—'})` : '—');
       const cls = algo === 'LLM-Trace-Hybrid' ? ' class="row-highlight"' : '';
-      const calls = lg.llm_calls_per_seed ? `${Math.round(lg.llm_calls_per_seed)} 次 / ${Math.round(lg.llm_tokens_per_seed || 0).toLocaleString()}` : '0 / 0';
+      const cacheTxt = lg.prompt_cache_hit_rate > 0 ? ` · 命中 ${(lg.prompt_cache_hit_rate * 100).toFixed(0)}%` : '';
+      const calls = lg.llm_calls_per_seed ? `${Math.round(lg.llm_calls_per_seed)} 次 / ${Math.round(lg.llm_tokens_per_seed || 0).toLocaleString()}${cacheTxt}` : '0 / 0';
       rows.push(`<tr${cls}>
         <td class="col-cat">${algo}</td>
         <td class="num-cell">${Number(st.mean).toFixed(4)} ± ${Number(st.std).toFixed(4)}</td>
@@ -871,7 +869,6 @@
   });
   renderDseTable('edge_llm_decode');
 
-  // Lightbox viewer
   const lb = document.getElementById('lightbox');
   const lbImg = document.getElementById('lb-img');
   const lbTitle = document.getElementById('lb-title');

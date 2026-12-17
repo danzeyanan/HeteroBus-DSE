@@ -1,4 +1,4 @@
-"""Multi-Objective DSE Explorers: Sobol, discrete NSGA-II (pymoo), MOTPE (Optuna), mixed-encoded BoTorch qNEHVI."""
+"""Multi-Objective DSE Explorers: Sobol, NSGA-II (pymoo), MOTPE (Optuna), BoTorch qLogNEHVI."""
 
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def run_nsga2_explorer(
     seed: int = 42,
     initial_seeds: list[DesignPoint] | None = None,
 ) -> list[EvalRecord]:
-    """Real pymoo NSGA-II multi-objective explorer with discrete integer encoding & RoundingRepair."""
+    """Discrete NSGA-II multi-objective explorer (pymoo) with integer encoding & RoundingRepair."""
     records: list[EvalRecord] = []
     xu = np.array(
         [
@@ -151,7 +151,7 @@ def run_motpe_explorer(
     seed: int = 42,
     initial_seeds: list[DesignPoint] | None = None,
 ) -> list[EvalRecord]:
-    """Real Optuna Multi-Objective TPE (MOTPE) explorer with optional warm-start seeds."""
+    """Optuna Multi-Objective TPE (MOTPE) explorer with optional warm-start seeds."""
     records: list[EvalRecord] = []
     sampler = optuna.samplers.TPESampler(seed=seed, multivariate=True)
     study = optuna.create_study(
@@ -199,7 +199,7 @@ def run_botorch_qnehvi_explorer(
     seed: int = 42,
     n_init: int = 8,
 ) -> list[EvalRecord]:
-    """Real BoTorch SingleTaskGP + qLogNEHVI over mixed one-hot discrete candidates."""
+    """BoTorch SingleTaskGP + qLogNEHVI over mixed one-hot discrete candidates."""
     prev_threads = torch.get_num_threads()
     torch.set_num_threads(1)
     try:

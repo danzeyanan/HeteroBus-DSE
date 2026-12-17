@@ -1,4 +1,4 @@
-"""Real Neural Network Layer Table -> Heterogeneous AXI4 DAG Compiler with CIM Weight Tiling."""
+"""Neural Network Layer Table -> Heterogeneous AXI4 DAG Compiler with CIM Weight Tiling."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def compile_nn_layers_to_dag(
     max_layers: int | None = None,
     reuse_steps: int | None = None,
 ) -> tuple[WorkloadSpec, dict[str, float]]:
-    """Compile NN layers into an AXI4 task DAG with physically faithful Weight-Stationary CIM Tiling.
+    """Compile NN layers into an AXI4 task DAG with Weight-Stationary CIM Tiling.
 
     Weight-Stationary reuse semantics over ``steps`` reuse windows (e.g., batched tokens / windows):
     - When ``layer.weight_bytes <= cim_cap_bytes`` (fits on-chip): weights are loaded from DRAM

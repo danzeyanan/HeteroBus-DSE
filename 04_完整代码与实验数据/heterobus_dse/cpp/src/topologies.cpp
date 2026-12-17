@@ -107,7 +107,7 @@ tlm::tlm_sync_enum InterconnectSC::nb_transport_fw(
         int slave_port = decode_slave_port(gp.get_address());
         bool is_write = gp.is_write();
         if (slave_port < 0) {
-            // M5: Unmapped address decode error -> explicit TLM_ADDRESS_ERROR_RESPONSE
+            // Unmapped address decode error -> explicit TLM_ADDRESS_ERROR_RESPONSE
             address_errors_++;
             gp.set_response_status(tlm::TLM_ADDRESS_ERROR_RESPONSE);
             inflight_master_[&gp] = master_idx;
@@ -151,7 +151,7 @@ tlm::tlm_sync_enum InterconnectSC::nb_transport_fw(
             phase = tlm::END_REQ;
             return tlm::TLM_UPDATED;
         } else {
-            // M6: Truly bounded ingress FIFO -> stage in blocked_ingress_, NOT arbiter queue
+            // Bounded ingress FIFO full: stage in blocked_ingress_, not arbiter queue
             blocked_ingress_[master_idx].push_back(BlockedIngressReq{pr, ch_idx});
             return tlm::TLM_ACCEPTED;
         }
@@ -239,7 +239,7 @@ void InterconnectSC::channel_scheduler_thread(size_t ch_idx) {
         PendingReq chosen = ch.queue[static_cast<size_t>(win)];
         ch.queue.erase(ch.queue.begin() + win);
 
-        // Release ingress FIFO slot & admit one blocked request from same master (M6)
+        // Release ingress FIFO slot & admit one blocked request from same master
         master_fifo_occ_[chosen.master_idx] = std::max(0, master_fifo_occ_[chosen.master_idx] - 1);
         total_pending_ = std::max(0, total_pending_ - 1);
         pending_reqs_sig = total_pending_;

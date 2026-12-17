@@ -1,4 +1,4 @@
-"""Six-state orthogonal time attribution and structured bottleneck diagnostic engine."""
+"""Six-state orthogonal time attribution and bottleneck diagnostic summary."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def diagnose_bottlenecks(
     arch: ArchitectureSpec,
     res: SimulationResult,
 ) -> BottleneckDiagnosis:
-    """Compute 6-state orthogonal wall-clock breakdown and actionable root-cause diagnosis."""
+    """Compute six-state wall-clock breakdown and rule-based bottleneck summary."""
     tot_comp = sum(m.compute_time_ps for m in res.masters.values())
     tot_ost = sum(m.outstanding_stall_ps for m in res.masters.values())
 

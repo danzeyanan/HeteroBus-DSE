@@ -11,7 +11,6 @@ from .axi_formulas import (
     zero_contention_transfer_latency_ps,
 )
 from .cost_proxy import CostWeights, compute_normalized_cost, load_cost_weights
-from .roofline_gables import GablesPoint, compute_gables_ridge
 
 __all__ = [
     "Axi4Burst",
@@ -25,6 +24,4 @@ __all__ = [
     "CostWeights",
     "compute_normalized_cost",
     "load_cost_weights",
-    "GablesPoint",
-    "compute_gables_ridge",
 ]

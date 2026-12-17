@@ -1,4 +1,4 @@
-"""NL2TemplateCompiler: Natural Language -> 3-Layer Verified Architecture + Workload Template."""
+"""NL2TemplateCompiler: Natural Language -> Schema & Simulation-Checked Request Compiler."""
 
 from __future__ import annotations
 
@@ -170,7 +170,7 @@ def _deterministic_nl_parse(prompt: str) -> dict[str, Any]:
 
 
 class NL2TemplateCompiler:
-    """Compiles natural-language SoC scenario into a 3-layer verified SimulationRequest."""
+    """Compiles natural-language SoC scenarios into schema- and simulation-checked SimulationRequests."""
 
     def __init__(self, llm_client: LLMClient | None = None) -> None:
         self.llm = llm_client or LLMClient()

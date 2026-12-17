@@ -1,4 +1,4 @@
-"""Semantically-aligned SimPy Shared-Bus Reference Oracle (split req/resp, memory port/bank contention, FP/RR)."""
+"""SimPy Shared-Bus Reference Oracle (split req/resp, memory port/bank contention, FP/RR)."""
 
 from __future__ import annotations
 

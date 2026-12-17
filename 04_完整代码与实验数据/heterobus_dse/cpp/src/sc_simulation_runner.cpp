@@ -121,7 +121,7 @@ nlohmann::json run_systemc_simulation(const SimulationRequest& req) {
             initiators.push_back(std::move(init));
         }
     } else {
-        // M1: True hierarchical_bus: Local InterconnectSC <-> BridgeSC <-> Backbone InterconnectSC
+        // Two-level hierarchical_bus: Local InterconnectSC <-> BridgeSC <-> Backbone InterconnectSC
         std::vector<MasterSpec> local_masters;
         std::vector<MasterSpec> bb_masters;
         for (const auto& m : req.architecture.masters) {
@@ -276,7 +276,7 @@ nlohmann::json run_systemc_simulation(const SimulationRequest& req) {
                          std::chrono::steady_clock::now() - wall_start)
                          .count();
 
-    // M4: Check task completion invariant -> report deadlock explicitly instead of silent "ok"
+    // Verify all tasks completed; report deadlock explicitly if any remain pending
     std::vector<std::string> undone;
     for (const auto& t : req.workload.tasks) {
         if (!dag_state.task_done[t.id]) {

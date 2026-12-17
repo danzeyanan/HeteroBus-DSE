@@ -26,10 +26,10 @@ struct PortAddressRange {
 };
 
 // Generic AXI4 / TLM-2.0 Interconnect module (SharedBus or Crossbar) with:
-// - Strictly bounded per-master ingress FIFO backpressure (M6)
-// - Address-decode error handling via TLM_ADDRESS_ERROR_RESPONSE (M5)
-// - Explicit arb_wait / bus_xfer / resp_wait tracking (M3)
-// - No hardcoded topology hacks (BridgeSC composes separate InterconnectSC domains)
+// - Bounded per-master ingress FIFO backpressure
+// - Address-decode error handling via TLM_ADDRESS_ERROR_RESPONSE
+// - Explicit arb_wait / bus_xfer / resp_wait tracking
+// - Modular BridgeSC composition across separate InterconnectSC domains
 class InterconnectSC : public sc_core::sc_module {
 public:
     SC_HAS_PROCESS(InterconnectSC);

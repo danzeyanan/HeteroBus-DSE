@@ -71,21 +71,7 @@ def main() -> None:
             "guardrail_log": res.guardrail_log,
         }
         tel = client.telemetry_summary()
-        local_rep: dict[str, dict[str, Any]] = {}
-        if case_session.exists():
-            for line in case_session.read_text(encoding="utf-8").splitlines():
-                if not line.strip():
-                    continue
-                row = json.loads(line)
-                local_rep[row["key"]] = {
-                    "source": "live",
-                    "api_model_id": row["api_model_id"],
-                    "recorded_at": row["recorded_at"],
-                    "request_sha256": row["request_sha256"],
-                    "raw_response": row["raw_response"],
-                    "usage": row["usage"],
-                    "latency_ms": row["latency_ms"],
-                }
+        local_rep = LLMClient.session_jsonl_to_replay_entries(case_session)
         return entry, tel, local_rep
 
     results_list: list[dict[str, Any]] = []

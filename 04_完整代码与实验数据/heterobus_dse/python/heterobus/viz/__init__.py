@@ -8,6 +8,7 @@ from .plots import (
     plot_fig5_crossover_phase_diagram,
     plot_fig6_four_quadrant,
     plot_fig7_pareto_topsis,
+    plot_fig8_dual_workload_ablation,
     plot_fig8_hv_convergence,
     write_html_audit_dashboard,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "plot_fig5_crossover_phase_diagram",
     "plot_fig6_four_quadrant",
     "plot_fig7_pareto_topsis",
+    "plot_fig8_dual_workload_ablation",
     "plot_fig8_hv_convergence",
     "write_html_audit_dashboard",
 ]

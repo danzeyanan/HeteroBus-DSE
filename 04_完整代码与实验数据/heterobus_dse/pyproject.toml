@@ -36,6 +36,9 @@ heterobus = "heterobus.cli:main"
 [tool.setuptools.packages.find]
 where = ["python"]
 
+[tool.setuptools.package-data]
+"heterobus.viz" = ["templates/*.html"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"

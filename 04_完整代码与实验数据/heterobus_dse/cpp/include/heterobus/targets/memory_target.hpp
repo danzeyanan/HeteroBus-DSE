@@ -13,7 +13,7 @@
 
 namespace heterobus {
 
-// MemoryControllerSC (alias MemoryTargetSC) with genuine per-bank queues and shared data port contention (M2).
+// MemoryControllerSC (alias MemoryTargetSC) with per-bank queues and shared data port contention.
 class MemoryTargetSC : public sc_core::sc_module {
 public:
     tlm_utils::simple_target_socket<MemoryTargetSC> socket;

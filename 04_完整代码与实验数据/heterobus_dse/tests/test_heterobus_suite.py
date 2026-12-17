@@ -211,7 +211,7 @@ def test_dse_explorers_and_nl2template_guardrails() -> None:
 
 
 def test_cim_weight_tiling_cliff_monotonic() -> None:
-    """Fix 1 verification: sweeping cim_num_macros 1..32 on Edge-LLM Decode produces a real cliff."""
+    """Sweeping cim_num_macros 1..32 on Edge-LLM Decode produces a monotonic reload cliff."""
     name, layers = load_nn_layers(ROOT / "configs/nn_layers/tinyllama_decode.yaml")
     raw = yaml.safe_load((ROOT / "configs/templates/03_edge_llm_decode/template.yaml").read_text(encoding="utf-8"))
     base_arch = ArchitectureSpec.model_validate(raw["architecture"])
@@ -961,3 +961,100 @@ def test_botorch_does_not_leak_global_rng_or_threads() -> None:
         torch.set_num_threads(orig_threads)
 
 
+def test_arbiter_template_05_loads_and_simulates() -> None:
+    """Verify externalized 05_arbiter_heavy_contention template loads and runs in SystemC AT."""
+    arch, wl = _load_tpl("configs/templates/05_arbiter_heavy_contention/template.yaml")
+    assert arch.split_rw_channels is False
+    assert len(wl.tasks) == 24
+    with PersistentSystemCPool(num_workers=1) as pool:
+        res = pool.run(SimulationRequest(architecture=arch, workload=wl))
+    assert res.status == "ok"
+    assert res.total_transactions > 0
+
+
+def test_campaign_dispatch_summary_and_session_extract(tmp_path: Path) -> None:
+    """Verify dispatch_algorithm, summarize_campaign, EvalRecord roundtrip, and session extraction."""
+    import json
+
+    from heterobus.ai.llm_client import LLMClient
+    from heterobus.dse.campaign import dispatch_algorithm, summarize_campaign
+    from heterobus.dse.space import EvalRecord
+
+    arch, wl = _load_tpl("configs/templates/01_minimal_sanity/template.yaml")
+    with PersistentSystemCPool(num_workers=1) as pool:
+        raw_records: dict[str, list[list[EvalRecord]]] = {"Sobol": [], "Rule-Trace-Hybrid": []}
+        for seed in (11, 22):
+            ev_s = DseEvaluator(base_arch=arch, pool=pool, fixed_workload=wl)
+            recs_s = dispatch_algorithm("Sobol", ev_s, budget=4, seed=seed)
+            assert len(recs_s) == 4
+            raw_records["Sobol"].append(recs_s)
+
+            ev_r = DseEvaluator(base_arch=arch, pool=pool, fixed_workload=wl)
+            recs_r = dispatch_algorithm(
+                "Rule-Trace-Hybrid", ev_r, budget=4, seed=seed, warmstart_rounds=2
+            )
+            assert len(recs_r) == 4
+            raw_records["Rule-Trace-Hybrid"].append(recs_r)
+
+    roundtrip = EvalRecord.from_summary_dict(raw_records["Sobol"][0][0].to_summary_dict())
+    assert roundtrip.design == raw_records["Sobol"][0][0].design
+    assert roundtrip.eval_idx == raw_records["Sobol"][0][0].eval_idx
+
+    summary = summarize_campaign(
+        ["Sobol", "Rule-Trace-Hybrid"], [11, 22], budget=4, raw_records=raw_records
+    )
+    assert summary.primary_hybrid_name == "Rule-Trace-Hybrid"
+    assert "Sobol" in summary.holm_p_values_vs_hybrid
+    assert summary.knee_point is not None
+
+    with pytest.raises(ValueError, match="Unknown DSE algorithm"):
+        dispatch_algorithm("Trace-Rule-Hybrid", ev_s, budget=2, seed=1)
+
+    sess_file = tmp_path / "sess.jsonl"
+    sess_file.write_text(
+        json.dumps(
+            {
+                "key": "abc123",
+                "api_model_id": "test-model",
+                "recorded_at": "2026-12-16T00:00:00Z",
+                "request_sha256": "c" * 64,
+                "raw_response": {"ok": True},
+                "usage": {"prompt_tokens": 5, "completion_tokens": 3},
+                "latency_ms": 12.5,
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    extracted = LLMClient.session_jsonl_to_replay_entries(sess_file)
+    assert list(extracted.keys()) == ["abc123"]
+    assert extracted["abc123"]["source"] == "live"
+
+
+def test_dashboard_builder_template_and_real_repair_log(tmp_path: Path) -> None:
+    """Verify dashboard template rendering, dynamic seed header, and NL2Template repair logs."""
+    import json
+
+    from heterobus.viz.dashboard_builder import build_audit_dashboard_html
+
+    out_html = tmp_path / "dash.html"
+    build_audit_dashboard_html(
+        out_html=out_html,
+        figures_dir=ROOT / "results" / "figures",
+        summary_stats=None,
+        embed_base64=False,
+        results_dir=ROOT / "results",
+    )
+    html_txt = out_html.read_text(encoding="utf-8")
+    for unresolved in ("__KPI_HTML__", "__NL_REPAIR_HTML__", "__DSE_CLIENT_JSON__", "{{"):
+        assert unresolved not in html_txt
+    assert "5-Seed" not in html_txt
+    assert "四象限时间轴归因" not in html_txt
+    assert "六态正交挂钟时间归因" in html_txt
+    assert "featured_self_repair_trace" not in html_txt
+
+    rep = json.loads((ROOT / "results" / "nl2template_benchmark_report.json").read_text(encoding="utf-8"))
+    repaired = [c for c in rep.get("cases", []) if int(c.get("repair_rounds", 0)) > 0]
+    if repaired:
+        assert any(str(c["id"]) in html_txt for c in repaired)
+        assert "code-pane" in html_txt

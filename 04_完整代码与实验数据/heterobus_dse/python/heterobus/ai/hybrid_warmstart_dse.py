@@ -1,4 +1,4 @@
-"""Trace-Guided & Black-Box LLM Warm-Start + MOTPE Hybrid DSE & Deterministic Rule Baseline."""
+"""Trace-Guided & Black-Box LLM Warm-Start + MOTPE Hybrid DSE & Rule Baseline."""
 
 from __future__ import annotations
 
@@ -318,7 +318,7 @@ def run_blackbox_llm_dse(
     workload_label: str = "",
     batch_size: int = 4,
 ) -> list[EvalRecord]:
-    """True BlackBox-LLM DSE: scalar-only multi-turn batch LLM warm-start + MOTPE."""
+    """BlackBox-LLM DSE: scalar-only multi-turn batch LLM warm-start + MOTPE."""
     if llm_client is None or not llm_client.can_query:
         raise RuntimeError("BlackBox-LLM requires an active live or verified-replay LLMClient.")
 
@@ -413,7 +413,7 @@ def _propose_trace_rule_candidate(
     rng: np.random.Generator,
     step: int,
 ) -> DesignPoint:
-    """Deterministic physical-rule Proposer translating 6-state trace diagnosis into Pareto moves."""
+    """Rule-based warm-start candidate selector guided by bottleneck diagnosis."""
     cur = rec.design
     topo = cur.topology
     arb = cur.arbiter

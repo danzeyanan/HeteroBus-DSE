@@ -364,7 +364,7 @@ void HeteroInitiatorSC::run_thread() {
                 static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
             uint64_t target_end = c_start + comp_ps;
 
-            // M7: Optional prefetch lookahead during compute window
+            // Optional prefetch lookahead during compute window
             if (!is_lt && spec_.prefetch_depth > 0) {
                 size_t limit = std::min(tasks_.size(), i + 1 + static_cast<size_t>(spec_.prefetch_depth));
                 for (size_t j = i + 1; j < limit; ++j) {

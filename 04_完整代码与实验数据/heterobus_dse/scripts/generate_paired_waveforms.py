@@ -35,24 +35,33 @@ def _parse_perfetto_events(trace_path: Path) -> list[dict[str, Any]]:
     return out
 
 
+def _resolve_master_key(ev: dict[str, Any]) -> str | None:
+    fields = (
+        str(ev["name"]).lower(),
+        str(ev["cat"]).lower(),
+        str(ev["tid"]).lower(),
+        str(ev["args"].get("master", "")).lower(),
+    )
+    for m in ("CPU", "VPU", "CIM"):
+        token = m.lower()
+        if any(token in f for f in fields):
+            return m
+    return None
+
+
 def _plot_gantt_panel(
     ax: plt.Axes,
     events: list[dict[str, Any]],
     title: str,
     t_max_ns: float,
 ) -> None:
-    masters = ["CPU", "VPU", "CIM"]
     colors = {"CPU": "#d62728", "VPU": "#1f77b4", "CIM": "#2ca02c"}
     y_map = {"CPU": 2, "VPU": 1, "CIM": 0}
 
     for ev in events:
         if ev["ts_ns"] > t_max_ns:
             continue
-        m_key = None
-        for m in masters:
-            if m.lower() in ev["name"].lower() or m.lower() in ev["cat"].lower() or m.lower() in ev["tid"].lower() or m.lower() in str(ev["args"].get("master", "")).lower():
-                m_key = m
-                break
+        m_key = _resolve_master_key(ev)
         if m_key is None:
             continue
         dur = min(ev["dur_ns"], t_max_ns - ev["ts_ns"])

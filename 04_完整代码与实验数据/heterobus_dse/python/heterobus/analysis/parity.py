@@ -1,4 +1,4 @@
-"""Tri-party Differential Parity Verifier (SystemC AT vs Analytical vs Minimal SimPy)."""
+"""Tri-party Differential Parity Verifier (SystemC AT vs Analytical vs SimPy)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from heterobus.analytical.axi_formulas import zero_contention_transfer_latency_ps
 from heterobus.engine_client.systemc_pool import PersistentSystemCPool
-from heterobus.oracles.simpy_minimal_bus import run_minimal_simpy_bus
+from heterobus.oracles.simpy_reference_bus import run_aligned_simpy_bus
 from heterobus.schemas.mapping import SimulationRequest
 
 
@@ -24,13 +24,13 @@ def verify_zero_contention_parity(
     req: SimulationRequest,
     pool: PersistentSystemCPool,
 ) -> ParityReport:
-    """Verify exact 0-ps parity between Analytical, SystemC AT, and Minimal SimPy."""
+    """Verify exact 0-ps parity between Analytical, SystemC AT, and SimPy."""
     req_rec = req.model_copy(deep=True)
     req_rec.options.record_tx_details = True
     req_rec.architecture.tlm_mode = "TLM_AT"
 
     sc_res = pool.run(req_rec)
-    sp_res = run_minimal_simpy_bus(req_rec)
+    sp_res = run_aligned_simpy_bus(req_rec)
 
     slaves = {s.id: s for s in req_rec.architecture.slaves}
     analytical_total = 0
