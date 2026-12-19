@@ -294,12 +294,15 @@ void InterconnectSC::channel_scheduler_thread(size_t ch_idx) {
             ch.data_bus_free_event.notify(sc_core::SC_ZERO_TIME);
         }
 
+        size_t sp = static_cast<size_t>(chosen.slave_port);
+        while (waiting_end_req_[sp]) {
+            wait(*end_req_events_[sp]);
+        }
         tlm::tlm_phase fw_phase = tlm::BEGIN_REQ;
         sc_core::sc_time fw_delay = sc_core::SC_ZERO_TIME;
         tlm::tlm_sync_enum fw_status =
             (*init_sockets[chosen.slave_port])->nb_transport_fw(*chosen.gp, fw_phase, fw_delay);
         if (fw_status == tlm::TLM_ACCEPTED) {
-            size_t sp = static_cast<size_t>(chosen.slave_port);
             waiting_end_req_[sp] = true;
             while (waiting_end_req_[sp]) {
                 wait(*end_req_events_[sp]);

@@ -9,6 +9,7 @@ import os
 import queue
 import signal
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -78,7 +79,7 @@ class _WorkerHandle:
         self._stderr_tail.clear()
         self._stdout_queue = queue.Queue()
         popen_kwargs: dict[str, Any] = {}
-        if os.name == "posix":
+        if sys.platform != "win32":
             popen_kwargs["start_new_session"] = True
         self.proc = subprocess.Popen(
             [str(self.binary_path)],
@@ -159,7 +160,7 @@ class _WorkerHandle:
             try:
                 proc.wait(timeout=3.0)
             except subprocess.TimeoutExpired:
-                if os.name == "posix":
+                if sys.platform != "win32":
                     try:
                         os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
                     except OSError:
