@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -45,7 +46,22 @@ from heterobus.workloads.nn_dag_compiler import (
 
 
 def _project_root() -> Path:
-    return Path(__file__).resolve().parents[2]
+    env_root = os.environ.get("HETEROBUS_PROJECT_ROOT", "").strip()
+    if env_root:
+        p = Path(env_root)
+        if (p / "configs").is_dir():
+            return p
+    default_root = Path(__file__).resolve().parents[2]
+    candidates = [
+        default_root,
+        Path.cwd(),
+        *list(Path.cwd().parents)[:3],
+        Path.cwd() / "04_完整代码与实验数据" / "heterobus_dse",
+    ]
+    for c in candidates:
+        if (c / "configs").is_dir():
+            return c
+    return default_root
 
 
 def _load_template(
@@ -410,3 +426,7 @@ def main() -> None:
         raise SystemExit(cmd_reproduce(args.out_dir, args.budget, args.seeds, skip_dse=args.skip_dse))
     if args.cmd == "dashboard":
         raise SystemExit(cmd_dashboard(args.out_dir, embed_base64=args.embed_base64))
+
+
+if __name__ == "__main__":
+    main()

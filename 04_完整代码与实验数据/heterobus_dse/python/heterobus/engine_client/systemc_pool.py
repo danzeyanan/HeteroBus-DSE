@@ -44,16 +44,31 @@ def find_worker_binary(project_root: Path | None = None) -> Path:
         if p.is_file():
             return p
 
-    root = project_root or Path(__file__).resolve().parents[3]
+    if project_root is not None:
+        roots = [project_root]
+    else:
+        raw_roots = [
+            Path(__file__).resolve().parents[3],
+            Path.cwd(),
+            Path.cwd() / "04_完整代码与实验数据" / "heterobus_dse",
+        ]
+        roots = []
+        seen_roots: set[Path] = set()
+        for r in raw_roots:
+            resolved = r.resolve()
+            if resolved not in seen_roots:
+                seen_roots.add(resolved)
+                roots.append(r)
+
     names = ["heterobus_sc_worker.exe", "heterobus_sc_worker"] if os.name == "nt" else ["heterobus_sc_worker"]
-    search_dirs = [
-        root / "bin",
-        root / "build_release",
-        root / "build_release" / "Release",
-        root / "build",
-        root / "build" / "Release",
+    subdirs = [
+        Path("bin"),
+        Path("build_release"),
+        Path("build_release") / "Release",
+        Path("build"),
+        Path("build") / "Release",
     ]
-    candidates = [d / name for d in search_dirs for name in names]
+    candidates = [r / d / name for r in roots for d in subdirs for name in names]
     for c in candidates:
         if c.is_file() and (os.name == "nt" or os.access(c, os.X_OK)):
             return c
@@ -79,7 +94,9 @@ class _WorkerHandle:
         self._stderr_tail.clear()
         self._stdout_queue = queue.Queue()
         popen_kwargs: dict[str, Any] = {}
-        if sys.platform != "win32":
+        if sys.platform == "win32":
+            popen_kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        else:
             popen_kwargs["start_new_session"] = True
         self.proc = subprocess.Popen(
             [str(self.binary_path)],

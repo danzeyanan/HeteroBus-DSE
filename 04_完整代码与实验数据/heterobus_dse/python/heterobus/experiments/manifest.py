@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+import sys
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,21 +23,30 @@ def _sha256_file(path: Path) -> str:
 
 
 def _git_info(cwd: Path) -> tuple[str, bool]:
+    extra_kwargs: dict[str, Any] = {}
+    if sys.platform == "win32":
+        extra_kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
     try:
         sha = subprocess.check_output(
             ["git", "rev-parse", "HEAD"],
             cwd=str(cwd),
             text=True,
+            encoding="utf-8",
+            errors="replace",
             stderr=subprocess.DEVNULL,
             timeout=5.0,
+            **extra_kwargs,
         ).strip()
         dirty = bool(
             subprocess.check_output(
                 ["git", "status", "--porcelain"],
                 cwd=str(cwd),
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 stderr=subprocess.DEVNULL,
                 timeout=5.0,
+                **extra_kwargs,
             ).strip()
         )
         return sha, dirty

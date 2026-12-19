@@ -15,6 +15,8 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -79,7 +81,7 @@ nlohmann::json run_sim_forked(const SimulationRequest& req) {
         nullptr,
         nullptr,
         TRUE,
-        0,
+        CREATE_NO_WINDOW,
         nullptr,
         nullptr,
         &si,
@@ -1015,6 +1017,67 @@ TEST(DeadlockNoLeakTest, InflightPayloadsCleanedUpUnderSanitizer) {
     };
     auto res = run_sim_forked(req);
     EXPECT_EQ(res.at("status"), "deadlock");
+}
+
+TEST(Utf8ChineseOutputPathTest, WritesTraceJsonAndVcdUnderChinesePath) {
+    struct TempDirGuard {
+        std::filesystem::path dir;
+        ~TempDirGuard() {
+            std::error_code ec;
+            std::filesystem::remove_all(dir, ec);
+        }
+    };
+
+#ifdef _WIN32
+    const unsigned long pid = static_cast<unsigned long>(GetCurrentProcessId());
+#else
+    const unsigned long pid = static_cast<unsigned long>(getpid());
+#endif
+    const std::string dir_name = "heterobus_\xE4\xB8\xAD\xE6\x96\x87\xE6\xB5\x8B\xE8\xAF\x95_" + std::to_string(pid);
+    TempDirGuard guard{std::filesystem::temp_directory_path() / utf8_to_path(dir_name)};
+    std::filesystem::create_directories(guard.dir);
+
+    const std::filesystem::path trace_p = guard.dir / utf8_to_path("\xE8\xBD\xA8\xE8\xBF\xB9_\xE6\xB5\x8B\xE8\xAF\x95.json");
+    const std::filesystem::path vcd_p = guard.dir / utf8_to_path("\xE6\xB3\xA2\xE5\xBD\xA2_\xE6\xB5\x8B\xE8\xAF\x95.vcd");
+
+    SimulationRequest req;
+    req.architecture.topology = "shared_bus";
+    req.architecture.tlm_mode = "TLM_AT";
+    req.architecture.bus_width_bits = 128;
+    req.architecture.bus_freq_mhz = 1000.0;
+    MasterSpec m;
+    m.id = "CPU";
+    m.kind = "CPU";
+    req.architecture.masters = {m};
+    SlaveSpec sram;
+    sram.id = "SRAM";
+    sram.kind = "SimpleSRAM";
+    sram.base_addr = 0;
+    sram.size_bytes = 65536;
+    req.architecture.slaves = {sram};
+    req.workload.name = "utf8_cn_path";
+    req.workload.tasks = {
+        {"t0", "CPU", "SRAM", "READ", 0, 256, 0.0, 4, {}, "normal"},
+    };
+    req.options.trace_json_path = trace_p.u8string();
+    req.options.vcd_path = vcd_p.u8string();
+
+    auto res = run_sim_forked(req);
+    ASSERT_EQ(res.at("status"), "ok") << res.dump();
+    ASSERT_TRUE(std::filesystem::exists(trace_p));
+    ASSERT_TRUE(std::filesystem::exists(vcd_p));
+
+    std::ifstream trace_ifs(trace_p);
+    ASSERT_TRUE(trace_ifs.is_open());
+    nlohmann::json trace_json = nlohmann::json::parse(trace_ifs);
+    ASSERT_TRUE(trace_json.contains("traceEvents"));
+    EXPECT_FALSE(trace_json.at("traceEvents").empty());
+
+    std::ifstream vcd_ifs(vcd_p);
+    ASSERT_TRUE(vcd_ifs.is_open());
+    std::string vcd_text(
+        (std::istreambuf_iterator<char>(vcd_ifs)), std::istreambuf_iterator<char>());
+    EXPECT_NE(vcd_text.find("bus.active_master"), std::string::npos);
 }
 
 int sc_main(int argc, char* argv[]) {

@@ -57,6 +57,28 @@ std::string execute_single_json(const std::string& line) {
 }
 
 #ifdef _WIN32
+class ScopedHandle {
+public:
+    explicit ScopedHandle(HANDLE h = nullptr) : h_(h) {}
+    ~ScopedHandle() { reset(); }
+
+    ScopedHandle(const ScopedHandle&) = delete;
+    ScopedHandle& operator=(const ScopedHandle&) = delete;
+
+    HANDLE get() const { return h_; }
+    explicit operator bool() const { return h_ != nullptr && h_ != INVALID_HANDLE_VALUE; }
+
+    void reset(HANDLE h = nullptr) {
+        if (h_ != nullptr && h_ != INVALID_HANDLE_VALUE) {
+            CloseHandle(h_);
+        }
+        h_ = h;
+    }
+
+private:
+    HANDLE h_ = nullptr;
+};
+
 std::wstring get_self_exe_path_win32() {
     std::vector<wchar_t> buf(MAX_PATH);
     while (true) {
@@ -77,28 +99,41 @@ std::string run_isolated_win32(const std::wstring& exe_path, const std::string& 
     sa.nLength = sizeof(sa);
     sa.bInheritHandle = TRUE;
 
-    HANDLE child_stdin_rd = nullptr;
-    HANDLE child_stdin_wr = nullptr;
-    HANDLE child_stdout_rd = nullptr;
-    HANDLE child_stdout_wr = nullptr;
+    HANDLE raw_stdin_rd = nullptr;
+    HANDLE raw_stdin_wr = nullptr;
+    HANDLE raw_stdout_rd = nullptr;
+    HANDLE raw_stdout_wr = nullptr;
 
-    if (!CreatePipe(&child_stdin_rd, &child_stdin_wr, &sa, 0)) {
+    if (!CreatePipe(&raw_stdin_rd, &raw_stdin_wr, &sa, 0)) {
         return nlohmann::json({{"schema_version", 2}, {"status", "error"}, {"error_message", "CreatePipe stdin failed"}}).dump();
     }
-    SetHandleInformation(child_stdin_wr, HANDLE_FLAG_INHERIT, 0);
+    ScopedHandle child_stdin_rd(raw_stdin_rd);
+    ScopedHandle child_stdin_wr(raw_stdin_wr);
+    SetHandleInformation(child_stdin_wr.get(), HANDLE_FLAG_INHERIT, 0);
 
-    if (!CreatePipe(&child_stdout_rd, &child_stdout_wr, &sa, 0)) {
-        CloseHandle(child_stdin_rd);
-        CloseHandle(child_stdin_wr);
+    if (!CreatePipe(&raw_stdout_rd, &raw_stdout_wr, &sa, 0)) {
         return nlohmann::json({{"schema_version", 2}, {"status", "error"}, {"error_message", "CreatePipe stdout failed"}}).dump();
     }
-    SetHandleInformation(child_stdout_rd, HANDLE_FLAG_INHERIT, 0);
+    ScopedHandle child_stdout_rd(raw_stdout_rd);
+    ScopedHandle child_stdout_wr(raw_stdout_wr);
+    SetHandleInformation(child_stdout_rd.get(), HANDLE_FLAG_INHERIT, 0);
+
+    // Bind child process to a per-child Job Object so timeout/parent termination leaves no orphans.
+    ScopedHandle job(CreateJobObjectW(nullptr, nullptr));
+    if (job) {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli{};
+        jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (!SetInformationJobObject(
+                job.get(), JobObjectExtendedLimitInformation, &jeli, sizeof(jeli))) {
+            job.reset();
+        }
+    }
 
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdInput = child_stdin_rd;
-    si.hStdOutput = child_stdout_wr;
+    si.hStdInput = child_stdin_rd.get();
+    si.hStdOutput = child_stdout_wr.get();
     si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
 
     PROCESS_INFORMATION pi{};
@@ -109,19 +144,32 @@ std::string run_isolated_win32(const std::wstring& exe_path, const std::string& 
         nullptr,
         nullptr,
         TRUE,
-        0,
+        CREATE_NO_WINDOW | CREATE_SUSPENDED,
         nullptr,
         nullptr,
         &si,
         &pi);
 
-    CloseHandle(child_stdin_rd);
-    CloseHandle(child_stdout_wr);
+    child_stdin_rd.reset();
+    child_stdout_wr.reset();
 
     if (!ok) {
-        CloseHandle(child_stdin_wr);
-        CloseHandle(child_stdout_rd);
         return nlohmann::json({{"schema_version", 2}, {"status", "error"}, {"error_message", "CreateProcess failed"}}).dump();
+    }
+    ScopedHandle proc_handle(pi.hProcess);
+    ScopedHandle thread_handle(pi.hThread);
+
+    if (job && !AssignProcessToJobObject(job.get(), proc_handle.get())) {
+        job.reset();
+    }
+
+    if (ResumeThread(thread_handle.get()) == static_cast<DWORD>(-1)) {
+        if (job) {
+            TerminateJobObject(job.get(), 1);
+        }
+        TerminateProcess(proc_handle.get(), 1);
+        WaitForSingleObject(proc_handle.get(), 1000);
+        return nlohmann::json({{"schema_version", 2}, {"status", "error"}, {"error_message", "ResumeThread failed"}}).dump();
     }
 
     // Drain stdout concurrently on a background thread to avoid 4 KB pipe deadlocks.
@@ -129,7 +177,7 @@ std::string run_isolated_win32(const std::wstring& exe_path, const std::string& 
     std::thread reader([&]() {
         char buf[4096];
         DWORD bytes_read = 0;
-        while (ReadFile(child_stdout_rd, buf, sizeof(buf), &bytes_read, nullptr) && bytes_read > 0) {
+        while (ReadFile(child_stdout_rd.get(), buf, sizeof(buf), &bytes_read, nullptr) && bytes_read > 0) {
             result.append(buf, static_cast<size_t>(bytes_read));
         }
     });
@@ -139,7 +187,7 @@ std::string run_isolated_win32(const std::wstring& exe_path, const std::string& 
     while (offset < payload.size()) {
         DWORD written = 0;
         if (!WriteFile(
-                child_stdin_wr,
+                child_stdin_wr.get(),
                 payload.data() + offset,
                 static_cast<DWORD>(payload.size() - offset),
                 &written,
@@ -149,28 +197,28 @@ std::string run_isolated_win32(const std::wstring& exe_path, const std::string& 
         }
         offset += static_cast<size_t>(written);
     }
-    CloseHandle(child_stdin_wr);
+    child_stdin_wr.reset();
 
     DWORD wait_ms = timeout_s > 0 ? static_cast<DWORD>(timeout_s) * 1000u : INFINITE;
-    DWORD wait_rc = WaitForSingleObject(pi.hProcess, wait_ms);
+    DWORD wait_rc = WaitForSingleObject(proc_handle.get(), wait_ms);
     if (wait_rc == WAIT_TIMEOUT) {
-        TerminateProcess(pi.hProcess, 124);
-        WaitForSingleObject(pi.hProcess, 1000);
-        CancelIoEx(child_stdout_rd, nullptr);
+        if (job) {
+            TerminateJobObject(job.get(), 124);
+        }
+        TerminateProcess(proc_handle.get(), 124);
+        job.reset();
+        WaitForSingleObject(proc_handle.get(), 1000);
+        CancelIoEx(child_stdout_rd.get(), nullptr);
         if (reader.joinable()) reader.join();
-        CloseHandle(child_stdout_rd);
-        CloseHandle(pi.hProcess);
-        CloseHandle(pi.hThread);
         return nlohmann::json({{"schema_version", 2}, {"status", "timeout"}, {"error_message", "worker child timed out"}}).dump();
     }
 
     if (reader.joinable()) reader.join();
-    CloseHandle(child_stdout_rd);
+    child_stdout_rd.reset();
 
     DWORD exit_code = 1;
-    GetExitCodeProcess(pi.hProcess, &exit_code);
-    CloseHandle(pi.hProcess);
-    CloseHandle(pi.hThread);
+    GetExitCodeProcess(proc_handle.get(), &exit_code);
+    job.reset();
 
     while (!result.empty() && (result.back() == '\n' || result.back() == '\r')) {
         result.pop_back();

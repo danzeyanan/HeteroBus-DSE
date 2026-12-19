@@ -141,43 +141,27 @@ jobs:
         with:
           arch: x64
 
-      - name: Configure & build C++ SystemC 3.0.1 Release (MSVC Static WinFiber)
+      - name: Setup Windows environment & build C++ SystemC 3.0.1 Release (setup_windows.ps1)
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $true
-          python -m pip install --upgrade pip ninja
-          cmake -S "04_完整代码与实验数据/heterobus_dse" -B "C:\hb_build" -G Ninja `
-            -DCMAKE_BUILD_TYPE=Release `
-            -DHETEROBUS_ENABLE_ASAN=OFF `
-            -DHETEROBUS_FETCH_DEPS=ON
-          cmake --build "C:\hb_build" --parallel
+          & "04_完整代码与实验数据\heterobus_dse\scripts\setup_windows.ps1" -BuildDir "C:\hb_build" -ForceBuild
 
-      - name: Run C++ GTest suite (Windows CreateProcess-isolated SystemC)
+      - name: Run full Windows acceptance audit (run_acceptance_audit.ps1)
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $true
-          ctest --test-dir "C:\hb_build" --output-on-failure
+          & "04_完整代码与实验数据\heterobus_dse\scripts\run_acceptance_audit.ps1" -BuildDir "C:\hb_build" -SkipSetup
 
-      - name: Install Python stack & run full Pytest + Doctor + Audit
-        working-directory: 04_完整代码与实验数据/heterobus_dse
+      - name: Verify prebuilt bin reuse & standalone UTF-8 GTest
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $true
-          New-Item -ItemType Directory -Force -Path "bin" | Out-Null
-          Copy-Item "C:\hb_build\heterobus_sc_worker.exe" "bin\"
-          Copy-Item "C:\hb_build\heterobus_sc_cli.exe" "bin\"
-          Copy-Item "C:\hb_build\heterobus_tests.exe" "bin\"
-          pip install --extra-index-url https://download.pytorch.org/whl/cpu ".[dev]"
-          ruff check python/ tests/ tools/ scripts/
-          mypy --strict python/heterobus/
-          python -m heterobus.cli doctor
-          pytest -v
-          python tools/forbid_fabrication.py
-          python tools/check_claims.py
-          python -O tools/check_claims.py
+          & "04_完整代码与实验数据\heterobus_dse\scripts\setup_windows.ps1" -BuildDir "C:\hb_build"
+          & "04_完整代码与实验数据\heterobus_dse\bin\heterobus_tests.exe" --gtest_filter=Utf8ChineseOutputPathTest.*
 
       - name: Stage portable Windows x86_64 archive
         shell: pwsh

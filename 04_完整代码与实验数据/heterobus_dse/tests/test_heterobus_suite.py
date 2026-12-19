@@ -1301,3 +1301,71 @@ def test_parse_llm_design_point_rejects_bool_and_invalid_split() -> None:
     assert _parse_llm_design_point(bad_split) is None
     bad_bool = dict(base, bus_width_bits=True)
     assert _parse_llm_design_point(bad_bool) is None
+
+
+def test_utf8_chinese_trace_and_vcd_paths(tmp_path: Path) -> None:
+    import json
+
+    from heterobus.schemas import SimulationOptions
+
+    cn_dir = tmp_path / "中文路径_测试"
+    cn_dir.mkdir(parents=True, exist_ok=True)
+    trace_path = cn_dir / "轨迹_输出.json"
+    vcd_path = cn_dir / "波形_输出.vcd"
+
+    arch, wl = _load_tpl("configs/templates/01_minimal_sanity/template.yaml")
+    req = SimulationRequest(
+        architecture=arch,
+        workload=wl,
+        options=SimulationOptions(
+            trace_json_path=str(trace_path),
+            vcd_path=str(vcd_path),
+        ),
+    )
+    with PersistentSystemCPool(num_workers=1) as pool:
+        res = pool.run(req)
+    assert res.status == "ok"
+    assert trace_path.is_file()
+    trace_data = json.loads(trace_path.read_text(encoding="utf-8"))
+    assert trace_data.get("traceEvents")
+    assert vcd_path.is_file()
+    assert "bus.active_master" in vcd_path.read_text(encoding="utf-8")
+
+
+def test_worker_popen_uses_utf8_and_no_window_on_win32(monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+    import subprocess
+    import sys
+    from typing import Any
+
+    from heterobus.engine_client import systemc_pool
+
+    captured: dict[str, Any] = {}
+    create_no_window = 0x08000000
+
+    class _FakeProc:
+        pid = 12345
+
+        def __init__(self, args: Any, **kwargs: Any) -> None:
+            captured["args"] = args
+            captured.update(kwargs)
+            self.stdin = io.StringIO()
+            self.stdout = io.StringIO('{"hello":{"schema_version":2,"protocol":"ndjson-v2"}}\n')
+            self.stderr = io.StringIO("")
+
+        def poll(self) -> int:
+            return 0
+
+        def wait(self, timeout: float | None = None) -> int:
+            return 0
+
+    monkeypatch.setattr(subprocess, "Popen", _FakeProc)
+    monkeypatch.setattr(subprocess, "CREATE_NO_WINDOW", create_no_window, raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+
+    handle = systemc_pool._WorkerHandle(Path("dummy_worker.exe"))
+    handle.close()
+
+    assert captured["encoding"] == "utf-8"
+    assert captured["errors"] == "replace"
+    assert captured["creationflags"] == create_no_window
