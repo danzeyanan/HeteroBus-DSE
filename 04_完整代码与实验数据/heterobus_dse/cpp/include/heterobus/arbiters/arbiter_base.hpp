@@ -10,10 +10,8 @@
 namespace heterobus {
 
 struct ArbRequest {
-    size_t queue_index = 0;
     int master_idx = 0;
     int priority = 0;
-    int weight = 1;
     int qos = 0;
     uint64_t bytes = 0;
     uint64_t enqueue_ps = 0;

@@ -14,7 +14,7 @@ on:
         default: "v1.0.0"
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   PYTHONIOENCODING: "utf-8"
@@ -60,17 +60,27 @@ jobs:
           pytest -v
           python tools/forbid_fabrication.py
           python tools/check_claims.py
+          python -O tools/check_claims.py
 
       - name: Stage portable Linux x86_64 archive
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.release_tag }}"
+          set -euo pipefail
+          TAG="${REF_NAME}"
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            TAG="${INPUT_RELEASE_TAG}"
+            if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+              echo "Invalid release_tag: ${TAG}" >&2
+              exit 1
+            fi
           elif [[ "${TAG}" != v* ]]; then
-            TAG="ci-${GITHUB_SHA::7}"
+            TAG="ci-${COMMIT_SHA::7}"
           fi
-          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
 
           STAGE="dist_linux/HeteroBus-DSE-${TAG}-linux-x86_64"
           mkdir -p "${STAGE}/bin"
@@ -87,6 +97,33 @@ jobs:
         with:
           name: linux-x64-dist
           path: dist_linux_out/*.tar.gz
+
+  build-and-test-linux-asan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build
+
+      - name: Configure & build C++ SystemC 3.0.1 ASan/UBSan (PThreads)
+        run: |
+          cmake -S 04_完整代码与实验数据/heterobus_dse -B 04_完整代码与实验数据/heterobus_dse/build_asan -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DHETEROBUS_ENABLE_ASAN=ON \
+            -DHETEROBUS_FETCH_DEPS=ON
+          cmake --build 04_完整代码与实验数据/heterobus_dse/build_asan -j"$(nproc)"
+
+      - name: Run C++ GTest suite under ASan/UBSan
+        env:
+          ASAN_OPTIONS: "detect_leaks=1:halt_on_error=1"
+          UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
+          SYSTEMC_DISABLE_COPYRIGHT_MESSAGE: "1"
+        run: |
+          ctest --test-dir 04_完整代码与实验数据/heterobus_dse/build_asan --output-on-failure
 
   build-and-test-windows:
     runs-on: windows-2022
@@ -107,6 +144,8 @@ jobs:
       - name: Configure & build C++ SystemC 3.0.1 Release (MSVC Static WinFiber)
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
           python -m pip install --upgrade pip ninja
           cmake -S "04_完整代码与实验数据/heterobus_dse" -B "C:\hb_build" -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
@@ -117,6 +156,8 @@ jobs:
       - name: Run C++ GTest suite (Windows CreateProcess-isolated SystemC)
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
           ctest --test-dir "C:\hb_build" --output-on-failure
 
       - name: Install Python stack & run full Pytest + Doctor + Audit
@@ -124,6 +165,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory -Force -Path "bin" | Out-Null
           Copy-Item "C:\hb_build\heterobus_sc_worker.exe" "bin\"
           Copy-Item "C:\hb_build\heterobus_sc_cli.exe" "bin\"
@@ -135,15 +177,26 @@ jobs:
           pytest -v
           python tools/forbid_fabrication.py
           python tools/check_claims.py
+          python -O tools/check_claims.py
 
       - name: Stage portable Windows x86_64 archive
         shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
-          $tag = "${{ github.ref_name }}"
-          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-            $tag = "${{ inputs.release_tag }}"
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tag = $env:REF_NAME
+          if ($env:EVENT_NAME -eq "workflow_dispatch") {
+            $tag = $env:INPUT_RELEASE_TAG
+            if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$') {
+              throw "Invalid release_tag: $tag"
+            }
           } elseif (-not $tag.StartsWith("v")) {
-            $tag = "ci-${{ github.sha }}".Substring(0, 10)
+            $tag = "ci-" + $env:COMMIT_SHA.Substring(0, 7)
           }
           $stage = "dist_win\HeteroBus-DSE-$tag-windows-x86_64"
           New-Item -ItemType Directory -Force -Path "$stage\bin" | Out-Null
@@ -162,8 +215,10 @@ jobs:
           path: dist_win_out/*.zip
 
   publish-releases:
-    needs: [build-and-test-linux, build-and-test-windows]
+    needs: [build-and-test-linux, build-and-test-linux-asan, build-and-test-windows]
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -177,18 +232,34 @@ jobs:
       - name: Publish Linux x64 and Windows x64 GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            BASE_TAG="${{ inputs.release_tag }}"
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            BASE_TAG="${INPUT_RELEASE_TAG}"
+            if [[ ! "${BASE_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+              echo "Invalid release_tag: ${BASE_TAG}" >&2
+              exit 1
+            fi
           else
-            BASE_TAG="${GITHUB_REF_NAME}"
+            BASE_TAG="${REF_NAME}"
           fi
 
           LINUX_TAG="${BASE_TAG}-linux-x64"
           WIN_TAG="${BASE_TAG}-win64"
 
-          LINUX_PKG="$(ls artifacts/linux-x64-dist/*.tar.gz)"
-          WIN_PKG="$(ls artifacts/win64-dist/*.zip)"
+          shopt -s nullglob
+          linux_pkgs=(artifacts/linux-x64-dist/*.tar.gz)
+          win_pkgs=(artifacts/win64-dist/*.zip)
+          if [ "${#linux_pkgs[@]}" -ne 1 ] || [ "${#win_pkgs[@]}" -ne 1 ]; then
+            echo "Expected exactly one Linux and one Windows artifact archive" >&2
+            exit 1
+          fi
+          LINUX_PKG="${linux_pkgs[0]}"
+          WIN_PKG="${win_pkgs[0]}"
 
           for t in "${LINUX_TAG}" "${WIN_TAG}"; do
             if gh release view "${t}" >/dev/null 2>&1; then
@@ -203,9 +274,9 @@ jobs:
             "02_高清AI配音演示视频/HeteroBus_DSE_Demo_AI_Voice.mp4" \
             "03_仪表盘与验收手册/heterobus_dse_audit_dashboard.html" \
             "03_仪表盘与验收手册/heterobus_dse_walkthrough.md" \
-            --target "${GITHUB_SHA}" \
-            --title "HeteroBus-DSE ${BASE_TAG} — Linux x86_64 (QuickThreads + Complete Thesis Bundle)" \
-            --notes "Precompiled Accellera SystemC 3.0.1 (QuickThreads, fork-isolated worker) + C++ GTest (14/14 PASS) + Pytest (26/26 PASS) + thesis, slides, video, and dashboard."
+            --target "${COMMIT_SHA}" \
+            --title "HeteroBus-DSE ${BASE_TAG} — Linux x86_64 (QuickThreads + Thesis Bundle)" \
+            --notes "Precompiled Accellera SystemC 3.0.1 (QuickThreads, fork-isolated worker) verified by Linux Release, Linux ASan/UBSan, and Windows MSVC CI plus thesis, slides, video, and dashboard."
 
           gh release create "${WIN_TAG}" \
             "${WIN_PKG}" \
@@ -213,6 +284,6 @@ jobs:
             "01_论文与答辩/HeteroBus_DSE_Defense.pptx" \
             "03_仪表盘与验收手册/heterobus_dse_audit_dashboard.html" \
             "03_仪表盘与验收手册/heterobus_dse_walkthrough.md" \
-            --target "${GITHUB_SHA}" \
+            --target "${COMMIT_SHA}" \
             --title "HeteroBus-DSE ${BASE_TAG} — Windows x86_64 (MSVC Static WinFiber)" \
-            --notes "Standalone statically linked Windows x64 binaries (heterobus_sc_worker.exe / heterobus_sc_cli.exe / heterobus_tests.exe) using Win32 CreateProcessW child isolation + SystemC 3.0.1 WinFiber + C++ GTest (14/14 PASS) + Pytest (26/26 PASS)."
+            --notes "Standalone statically linked Windows x64 binaries (heterobus_sc_worker.exe / heterobus_sc_cli.exe / heterobus_tests.exe) using Win32 CreateProcessW child isolation and SystemC 3.0.1 WinFiber, verified by CI."

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Literal, cast
 
 from heterobus.engine_client.systemc_pool import PersistentSystemCPool
 from heterobus.schemas.architecture import ArchitectureSpec
@@ -48,12 +49,19 @@ def sweep_crossover_phase_diagram(
         ]
         wl = base_workload.model_copy(update={"tasks": scaled_tasks})
         for w in width_list:
+            if w not in (32, 64, 128, 256, 512):
+                raise ValueError(f"Unsupported bus_width_bits in crossover sweep: {w}")
             arch = base_arch.model_copy(deep=True)
-            arch.bus_width_bits = w  # type: ignore[assignment]
+            arch.bus_width_bits = cast(Literal[32, 64, 128, 256, 512], w)
             requests.append(SimulationRequest(architecture=arch, workload=wl))
             grid_keys.append((w, cs))
 
     results = pool.run_batch(requests)
+    for res in results:
+        if res.status != "ok":
+            raise RuntimeError(
+                f"Crossover sweep simulation failed with status={res.status}: {res.error_message}"
+            )
     tp_map: dict[tuple[int, float], float] = {
         k: r.system_throughput_gbps for k, r in zip(grid_keys, results)
     }

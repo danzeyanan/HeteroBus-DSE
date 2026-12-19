@@ -74,8 +74,14 @@ void MemoryTargetSC::peq_cb(tlm::tlm_generic_payload& gp, const tlm::tlm_phase& 
         auto* ext = gp.get_extension<Axi4Extension>();
         bool is_write = gp.is_write();
         int bank_id = 0;
-        uint64_t now_ps = static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
-        int port_id = static_cast<int>(total_accesses_ % static_cast<uint64_t>(std::max(1, spec_.num_ports)));
+        uint64_t now_ps = sc_time_to_ps(sc_core::sc_time_stamp());
+        // Select earliest-free port rather than modulo round-robin to preserve multi-port parallelism.
+        int port_id = 0;
+        for (size_t p = 1; p < port_busy_until_ps_.size(); ++p) {
+            if (port_busy_until_ps_[p] < port_busy_until_ps_[static_cast<size_t>(port_id)]) {
+                port_id = static_cast<int>(p);
+            }
+        }
 
         uint64_t access_ps = compute_access_latency_ps(gp.get_address(), is_write, bank_id);
         uint64_t size_bytes = (ext != nullptr) ? ext->size_bytes : gp.get_data_length();
@@ -83,23 +89,25 @@ void MemoryTargetSC::peq_cb(tlm::tlm_generic_payload& gp, const tlm::tlm_phase& 
         uint64_t mem_beats = std::max<uint64_t>(1, (size_bytes + mem_beat_bytes - 1ULL) / mem_beat_bytes);
         uint64_t mem_data_ps = mem_beats * spec_.mem_clk_period_ps();
 
-        uint64_t mem_start = std::max({now_ps, bank_busy_until_ps_[bank_id], port_busy_until_ps_[port_id]});
+        uint64_t mem_start = now_ps;
+        uint64_t mem_done = now_ps;
+        if (spec_.kind == "SimpleSRAM") {
+            mem_start = std::max(now_ps, port_busy_until_ps_[port_id]);
+            mem_done = mem_start + access_ps;
+            port_busy_until_ps_[port_id] = mem_done;
+        } else {
+            mem_start = std::max({now_ps, bank_busy_until_ps_[bank_id], port_busy_until_ps_[port_id]});
+            uint64_t bank_done = mem_start + access_ps;
+            uint64_t port_done = mem_start + mem_data_ps;
+            mem_done = std::max(bank_done, port_done);
+            bank_busy_until_ps_[bank_id] = mem_done;
+            port_busy_until_ps_[port_id] = port_done;
+        }
         uint64_t mem_queue_ps = mem_start - now_ps;
-        total_mem_queue_ps_ += mem_queue_ps;
-
-        uint64_t bank_done = mem_start + access_ps;
-        uint64_t port_done = mem_start + ((spec_.kind == "SimpleSRAM") ? access_ps : mem_data_ps);
-        uint64_t mem_done = (spec_.kind == "SimpleSRAM") ? bank_done : std::max(bank_done, port_done);
-
-        bank_busy_until_ps_[bank_id] = bank_done;
-        port_busy_until_ps_[port_id] = port_done;
-
         uint64_t service_ps = mem_done - mem_start;
         uint64_t total_resp_wait_from_now_ps = mem_done - now_ps;
 
         if (ext != nullptr) {
-            ext->mem_start_ps = mem_start;
-            ext->mem_done_ps = mem_done;
             ext->mem_queue_ps = mem_queue_ps;
             ext->target_ps = service_ps;
         }

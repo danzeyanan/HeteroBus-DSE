@@ -43,7 +43,6 @@ public:
     InterconnectSC(
         sc_core::sc_module_name name,
         const ArchitectureSpec& arch,
-        PerfettoExporter* trace_exporter,
         std::vector<std::vector<PortAddressRange>> port_ranges = {});
 
     uint64_t total_busy_ps() const { return total_busy_ps_; }
@@ -79,7 +78,7 @@ private:
         sc_core::sc_event data_bus_free_event;
     };
 
-    int decode_slave_port(uint64_t addr) const;
+    int decode_slave_port(uint64_t addr, uint64_t len) const;
     size_t channel_id_for(int slave_port, bool is_write) const;
 
     tlm::tlm_sync_enum nb_transport_fw(
@@ -104,12 +103,13 @@ private:
     void resp_dispatch_thread(size_t ch_idx);
 
     ArchitectureSpec arch_;
-    PerfettoExporter* trace_exporter_ = nullptr;
     uint64_t t_clk_ps_ = 1000;
     std::vector<std::vector<PortAddressRange>> port_ranges_;
     std::vector<std::unique_ptr<ChannelState>> channels_;
     std::vector<std::deque<PendingResp>> resp_queues_;
     std::vector<std::unique_ptr<sc_core::sc_event>> resp_events_;
+    std::vector<bool> waiting_end_req_;
+    std::vector<std::unique_ptr<sc_core::sc_event>> end_req_events_;
     std::vector<int> master_fifo_occ_;
     std::vector<std::deque<BlockedIngressReq>> blocked_ingress_;
     std::unordered_map<tlm::tlm_generic_payload*, int> inflight_master_;

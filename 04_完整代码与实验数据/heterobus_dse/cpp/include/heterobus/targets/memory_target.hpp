@@ -25,7 +25,6 @@ public:
     uint64_t row_hits() const { return row_hits_; }
     uint64_t row_conflicts() const { return row_conflicts_; }
     uint64_t total_accesses() const { return total_accesses_; }
-    uint64_t total_mem_queue_ps() const { return total_mem_queue_ps_; }
 
 private:
     tlm::tlm_sync_enum nb_transport_fw(
@@ -43,10 +42,7 @@ private:
     uint64_t row_hits_ = 0;
     uint64_t row_conflicts_ = 0;
     uint64_t total_accesses_ = 0;
-    uint64_t total_mem_queue_ps_ = 0;
     tlm_utils::peq_with_cb_and_phase<MemoryTargetSC> peq_;
 };
-
-using MemoryControllerSC = MemoryTargetSC;
 
 }  // namespace heterobus

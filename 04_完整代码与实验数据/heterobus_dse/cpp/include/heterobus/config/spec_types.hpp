@@ -1,7 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -29,6 +32,7 @@ struct MasterSpec {
     int tdma_slot_cycles = 8;
     int max_outstanding = 4;
     int prefetch_depth = 0;
+    bool has_cim_macro = false;
     CimMacroSpec cim_macro;
 };
 
@@ -50,10 +54,13 @@ struct SlaveSpec {
     int num_ports = 1;
 
     uint64_t mem_clk_period_ps() const {
-        return static_cast<uint64_t>(std::llround(1000000.0 / mem_freq_mhz));
+        if (!std::isfinite(mem_freq_mhz) || mem_freq_mhz <= 0.0) {
+            throw std::invalid_argument("mem_freq_mhz must be finite and > 0");
+        }
+        return std::max<uint64_t>(1, static_cast<uint64_t>(std::llround(1000000.0 / mem_freq_mhz)));
     }
     uint64_t port_beat_bytes() const {
-        return std::max<uint64_t>(1, static_cast<uint64_t>(port_width_bits / 8));
+        return static_cast<uint64_t>(std::max(1, port_width_bits / 8));
     }
 };
 
@@ -87,9 +94,14 @@ struct ArchitectureSpec {
     std::vector<SlaveSpec> slaves;
 
     uint64_t clk_period_ps() const {
-        return static_cast<uint64_t>(std::llround(1000000.0 / bus_freq_mhz));
+        if (!std::isfinite(bus_freq_mhz) || bus_freq_mhz <= 0.0) {
+            throw std::invalid_argument("bus_freq_mhz must be finite and > 0");
+        }
+        return std::max<uint64_t>(1, static_cast<uint64_t>(std::llround(1000000.0 / bus_freq_mhz)));
     }
-    uint64_t beat_bytes() const { return static_cast<uint64_t>(bus_width_bits / 8); }
+    uint64_t beat_bytes() const {
+        return static_cast<uint64_t>(std::max(1, bus_width_bits / 8));
+    }
 };
 
 struct TaskNodeSpec {
@@ -107,6 +119,7 @@ struct TaskNodeSpec {
 
 struct WorkloadSpec {
     std::string name;
+    std::string description;
     std::vector<TaskNodeSpec> tasks;
 };
 

@@ -15,10 +15,6 @@ class Axi4Burst:
     n_beats: int
 
 
-def clk_period_ps(freq_mhz: float) -> int:
-    return round(1_000_000.0 / freq_mhz)
-
-
 def split_axi4_bursts(
     base_addr: int,
     total_bytes: int,

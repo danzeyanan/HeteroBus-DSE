@@ -9,13 +9,11 @@ namespace heterobus {
 InterconnectSC::InterconnectSC(
     sc_core::sc_module_name name,
     const ArchitectureSpec& arch,
-    PerfettoExporter* trace_exporter,
     std::vector<std::vector<PortAddressRange>> port_ranges)
     : sc_core::sc_module(name),
       active_master_sig(-1),
       pending_reqs_sig(0),
       arch_(arch),
-      trace_exporter_(trace_exporter),
       t_clk_ps_(arch.clk_period_ps()),
       port_ranges_(std::move(port_ranges)),
       resp_peq_(this, &InterconnectSC::resp_peq_cb) {
@@ -36,11 +34,14 @@ InterconnectSC::InterconnectSC(
     }
 
     size_t num_out_ports = port_ranges_.size();
+    waiting_end_req_.assign(num_out_ports, false);
+    end_req_events_.reserve(num_out_ports);
     for (size_t j = 0; j < num_out_ports; ++j) {
         auto sock = std::make_unique<tlm_utils::simple_initiator_socket_tagged<InterconnectSC>>(
             ("isock_" + std::to_string(j)).c_str());
         sock->register_nb_transport_bw(this, &InterconnectSC::nb_transport_bw, static_cast<int>(j));
         init_sockets.push_back(std::move(sock));
+        end_req_events_.push_back(std::make_unique<sc_core::sc_event>());
     }
 
     // Independent arbitrated channels:
@@ -70,11 +71,15 @@ InterconnectSC::InterconnectSC(
     }
 }
 
-int InterconnectSC::decode_slave_port(uint64_t addr) const {
+int InterconnectSC::decode_slave_port(uint64_t addr, uint64_t len) const {
     for (size_t p = 0; p < port_ranges_.size(); ++p) {
         for (const auto& r : port_ranges_[p]) {
-            if (addr >= r.base_addr && addr < r.base_addr + r.size_bytes) {
-                return static_cast<int>(p);
+            if (r.size_bytes == 0) continue;
+            if (addr >= r.base_addr) {
+                uint64_t offset = addr - r.base_addr;
+                if (offset < r.size_bytes && len <= (r.size_bytes - offset)) {
+                    return static_cast<int>(p);
+                }
             }
         }
     }
@@ -82,7 +87,7 @@ int InterconnectSC::decode_slave_port(uint64_t addr) const {
 }
 
 size_t InterconnectSC::channel_id_for(int slave_port, bool is_write) const {
-    size_t port = (arch_.topology == "crossbar") ? static_cast<size_t>(slave_port) : 0;
+    size_t port = (arch_.topology == "crossbar" && slave_port >= 0) ? static_cast<size_t>(slave_port) : 0;
     if (arch_.split_rw_channels) {
         return port * 2 + (is_write ? 1 : 0);
     }
@@ -104,7 +109,8 @@ tlm::tlm_sync_enum InterconnectSC::nb_transport_fw(
     sc_core::sc_time& delay) {
     if (phase == tlm::BEGIN_REQ) {
         auto* ext = gp.get_extension<Axi4Extension>();
-        int slave_port = decode_slave_port(gp.get_address());
+        uint64_t len = (ext != nullptr && ext->size_bytes > 0) ? ext->size_bytes : gp.get_data_length();
+        int slave_port = decode_slave_port(gp.get_address(), len);
         bool is_write = gp.is_write();
         if (slave_port < 0) {
             // Unmapped address decode error -> explicit TLM_ADDRESS_ERROR_RESPONSE
@@ -120,8 +126,6 @@ tlm::tlm_sync_enum InterconnectSC::nb_transport_fw(
         }
 
         if (ext != nullptr) {
-            ext->master_idx = master_idx;
-            ext->slave_idx = slave_port;
             if (static_cast<size_t>(slave_port) < arch_.slaves.size() && ext->slave_id.empty()) {
                 ext->slave_id = arch_.slaves[slave_port].id;
             }
@@ -131,8 +135,7 @@ tlm::tlm_sync_enum InterconnectSC::nb_transport_fw(
         inflight_slave_port_[&gp] = slave_port;
 
         size_t ch_idx = channel_id_for(slave_port, is_write);
-        uint64_t now_ps = static_cast<uint64_t>(
-            (sc_core::sc_time_stamp() + delay).to_seconds() * 1e12 + 0.5);
+        uint64_t now_ps = sc_time_to_ps(sc_core::sc_time_stamp() + delay);
 
         PendingReq pr;
         pr.gp = &gp;
@@ -167,6 +170,13 @@ tlm::tlm_sync_enum InterconnectSC::nb_transport_bw(
     tlm::tlm_generic_payload& gp,
     tlm::tlm_phase& phase,
     sc_core::sc_time& delay) {
+    if (phase == tlm::END_REQ) {
+        if (slave_port >= 0 && static_cast<size_t>(slave_port) < waiting_end_req_.size()) {
+            waiting_end_req_[static_cast<size_t>(slave_port)] = false;
+            end_req_events_[static_cast<size_t>(slave_port)]->notify(delay);
+        }
+        return tlm::TLM_ACCEPTED;
+    }
     if (phase == tlm::BEGIN_RESP) {
         inflight_slave_port_[&gp] = slave_port;
         resp_peq_.notify(gp, phase, delay);
@@ -181,7 +191,7 @@ void InterconnectSC::resp_peq_cb(tlm::tlm_generic_payload& gp, const tlm::tlm_ph
         int slave_port = (it_sp != inflight_slave_port_.end()) ? it_sp->second : 0;
         bool is_write = gp.is_write();
         size_t ch_idx = channel_id_for(slave_port, is_write);
-        uint64_t now_ps = static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
+        uint64_t now_ps = sc_time_to_ps(sc_core::sc_time_stamp());
         resp_queues_[ch_idx].push_back(PendingResp{&gp, slave_port, now_ps});
         resp_events_[ch_idx]->notify(sc_core::SC_ZERO_TIME);
     }
@@ -192,6 +202,7 @@ void InterconnectSC::channel_scheduler_thread(size_t ch_idx) {
     uint64_t last_idle_ps = UINT64_MAX;
     while (true) {
         while (ch.queue.empty()) {
+            active_master_sig = -1;
             wait(ch.kick_event);
         }
         if (!arch_.split_rw_channels) {
@@ -199,7 +210,7 @@ void InterconnectSC::channel_scheduler_thread(size_t ch_idx) {
                 wait(ch.data_bus_free_event);
             }
         }
-        uint64_t now_ps = static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
+        uint64_t now_ps = sc_time_to_ps(sc_core::sc_time_stamp());
 
         std::vector<ArbRequest> cands;
         cands.reserve(ch.queue.size());
@@ -207,10 +218,8 @@ void InterconnectSC::channel_scheduler_thread(size_t ch_idx) {
             const auto& pr = ch.queue[i];
             auto* ext = pr.gp->get_extension<Axi4Extension>();
             ArbRequest ar;
-            ar.queue_index = i;
             ar.master_idx = pr.master_idx;
             ar.priority = (ext != nullptr) ? ext->priority : 0;
-            ar.weight = (ext != nullptr) ? ext->weight : 1;
             ar.qos = (ext != nullptr) ? ext->qos : 0;
             ar.bytes = (ext != nullptr) ? ext->size_bytes : pr.gp->get_data_length();
             ar.enqueue_ps = pr.enqueue_ps;
@@ -219,6 +228,7 @@ void InterconnectSC::channel_scheduler_thread(size_t ch_idx) {
 
         int win = ch.arbiter->select(cands, now_ps, t_clk_ps_);
         if (win < 0) {
+            active_master_sig = -1;
             uint64_t wait_ps = ch.arbiter->next_slot_wait_ps(now_ps, t_clk_ps_);
             if (wait_ps == 0) wait_ps = t_clk_ps_;
             if (last_idle_ps == now_ps) {
@@ -227,9 +237,11 @@ void InterconnectSC::channel_scheduler_thread(size_t ch_idx) {
                 last_idle_ps = now_ps;
                 wait(sc_core::sc_time(static_cast<double>(wait_ps), sc_core::SC_PS), ch.kick_event);
             }
-            uint64_t after_ps = static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
+            uint64_t after_ps = sc_time_to_ps(sc_core::sc_time_stamp());
             if (after_ps > now_ps && t_clk_ps_ > 0) {
-                uint64_t wasted = (after_ps - now_ps + t_clk_ps_ - 1ULL) / t_clk_ps_;
+                last_idle_ps = UINT64_MAX;
+                uint64_t wasted = (after_ps - now_ps) / t_clk_ps_;
+                if (wasted == 0) wasted = 1;
                 ch.arbiter->add_wasted_cycles(wasted);
             }
             continue;
@@ -267,14 +279,8 @@ void InterconnectSC::channel_scheduler_thread(size_t ch_idx) {
         uint64_t req_ps = req_cycles * t_clk_ps_;
 
         if (ext != nullptr) {
-            if (!ext->has_grant) {
-                ext->grant_ps = now_ps;
-                ext->has_grant = true;
-            }
             ext->arb_wait_ps += contention_ps;
-            ext->contention_ps += contention_ps;
             ext->req_xfer_ps += req_ps;
-            ext->transfer_ps += req_ps;
         }
 
         if (!arch_.split_rw_channels) {
@@ -288,13 +294,20 @@ void InterconnectSC::channel_scheduler_thread(size_t ch_idx) {
             ch.data_bus_free_event.notify(sc_core::SC_ZERO_TIME);
         }
 
-        if (ext != nullptr) {
-            ext->req_done_ps = static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
+        size_t sp = static_cast<size_t>(chosen.slave_port);
+        while (waiting_end_req_[sp]) {
+            wait(*end_req_events_[sp]);
         }
-
         tlm::tlm_phase fw_phase = tlm::BEGIN_REQ;
         sc_core::sc_time fw_delay = sc_core::SC_ZERO_TIME;
-        (*init_sockets[chosen.slave_port])->nb_transport_fw(*chosen.gp, fw_phase, fw_delay);
+        tlm::tlm_sync_enum fw_status =
+            (*init_sockets[chosen.slave_port])->nb_transport_fw(*chosen.gp, fw_phase, fw_delay);
+        if (fw_status == tlm::TLM_ACCEPTED) {
+            waiting_end_req_[sp] = true;
+            while (waiting_end_req_[sp]) {
+                wait(*end_req_events_[sp]);
+            }
+        }
 
         if (!arch_.split_rw_channels && !resp_queues_[ch_idx].empty()) {
             wait(sc_core::SC_ZERO_TIME);
@@ -318,23 +331,21 @@ void InterconnectSC::resp_dispatch_thread(size_t ch_idx) {
         resp_queues_[ch_idx].pop_front();
         tlm::tlm_generic_payload* gp = pr.gp;
 
-        uint64_t grant_ps = static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
+        uint64_t grant_ps = sc_time_to_ps(sc_core::sc_time_stamp());
         uint64_t rwait_ps = (grant_ps > pr.enqueue_ps) ? (grant_ps - pr.enqueue_ps) : 0;
 
         auto* ext = gp->get_extension<Axi4Extension>();
         bool is_write = gp->is_write();
         uint64_t n_beats = (ext != nullptr) ? ext->burst_beats : 1;
+        const bool is_addr_err = (gp->get_response_status() == tlm::TLM_ADDRESS_ERROR_RESPONSE);
 
-        uint64_t resp_cycles = (gp->get_response_status() == tlm::TLM_ADDRESS_ERROR_RESPONSE)
+        uint64_t resp_cycles = is_addr_err
                                    ? 1ULL
                                    : (is_write ? static_cast<uint64_t>(arch_.c_bresp_cycles) : n_beats);
         uint64_t resp_ps = resp_cycles * t_clk_ps_;
 
         if (ext != nullptr) {
             ext->resp_wait_ps += rwait_ps;
-            ext->resp_grant_ps = grant_ps;
-            ext->resp_xfer_ps += resp_ps;
-            ext->transfer_ps += resp_ps;
         }
         total_busy_ps_ += resp_ps;
         wait(sc_core::sc_time(static_cast<double>(resp_ps), sc_core::SC_PS));
@@ -350,15 +361,20 @@ void InterconnectSC::resp_dispatch_thread(size_t ch_idx) {
         }
         inflight_slave_port_.erase(gp);
 
+        // Retain payload ownership across initiator callback (which calls release())
+        // before sending END_RESP downstream, preventing use-after-release.
+        const bool has_mm = gp->has_mm();
+        if (has_mm) gp->acquire();
         tlm::tlm_phase bw_phase = tlm::BEGIN_RESP;
         sc_core::sc_time bw_delay = sc_core::SC_ZERO_TIME;
         (*target_sockets[master_idx])->nb_transport_bw(*gp, bw_phase, bw_delay);
 
-        if (gp->get_response_status() != tlm::TLM_ADDRESS_ERROR_RESPONSE) {
+        if (!is_addr_err) {
             tlm::tlm_phase end_p = tlm::END_RESP;
             sc_core::sc_time z = sc_core::SC_ZERO_TIME;
             (*init_sockets[pr.slave_port])->nb_transport_fw(*gp, end_p, z);
         }
+        if (has_mm) gp->release();
     }
 }
 
@@ -366,8 +382,10 @@ void InterconnectSC::b_transport(
     int master_idx,
     tlm::tlm_generic_payload& gp,
     sc_core::sc_time& delay) {
+    (void)master_idx;
     auto* ext = gp.get_extension<Axi4Extension>();
-    int slave_port = decode_slave_port(gp.get_address());
+    uint64_t len = (ext != nullptr && ext->size_bytes > 0) ? ext->size_bytes : gp.get_data_length();
+    int slave_port = decode_slave_port(gp.get_address(), len);
     if (slave_port < 0) {
         address_errors_++;
         gp.set_response_status(tlm::TLM_ADDRESS_ERROR_RESPONSE);
@@ -376,8 +394,6 @@ void InterconnectSC::b_transport(
     bool is_write = gp.is_write();
     uint64_t n_beats = (ext != nullptr) ? ext->burst_beats : 1;
     if (ext != nullptr) {
-        ext->master_idx = master_idx;
-        ext->slave_idx = slave_port;
         if (static_cast<size_t>(slave_port) < arch_.slaves.size() && ext->slave_id.empty()) {
             ext->slave_id = arch_.slaves[slave_port].id;
         }
@@ -388,7 +404,6 @@ void InterconnectSC::b_transport(
                           n_beats + (is_write ? static_cast<uint64_t>(arch_.c_bresp_cycles) : 0ULL);
     uint64_t bus_ps = bus_cycles * t_clk_ps_;
     if (ext != nullptr) {
-        ext->transfer_ps += bus_ps;
         ext->req_xfer_ps += bus_ps;
     }
     total_busy_ps_ += bus_ps;

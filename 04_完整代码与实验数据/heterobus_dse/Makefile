@@ -20,7 +20,9 @@ reproduce:
 	$(PYTHON) scripts/generate_paired_waveforms.py
 	$(PYTHON) scripts/run_dual_workload_dse.py --workload all --budget 40 --seeds 11 22 33 44 55 66 77 88 99 101
 	$(PYTHON) scripts/run_nl2template_benchmark.py
+	$(HETEROBUS) dashboard --out-dir results
 
 claims:
 	$(PYTHON) tools/forbid_fabrication.py
 	$(PYTHON) tools/check_claims.py
+	$(PYTHON) -O tools/check_claims.py

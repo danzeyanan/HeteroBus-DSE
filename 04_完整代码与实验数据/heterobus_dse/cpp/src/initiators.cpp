@@ -126,9 +126,8 @@ tlm::tlm_sync_enum HeteroInitiatorSC::nb_transport_bw(
             address_errors_++;
         }
         auto* ext = gp.get_extension<Axi4Extension>();
-        uint64_t now_ps = static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
+        uint64_t now_ps = sc_time_to_ps(sc_core::sc_time_stamp());
         if (ext != nullptr) {
-            ext->complete_ps = now_ps;
             uint64_t lat_ps = (now_ps >= ext->issue_ps) ? (now_ps - ext->issue_ps) : 0;
             latencies_ps_.push_back(lat_ps);
             total_bytes_ += ext->size_bytes;
@@ -238,8 +237,6 @@ void HeteroInitiatorSC::issue_task_bursts_at(
             gp->set_data_length(static_cast<unsigned int>(b.size_bytes));
             auto* ext = gp->get_extension<Axi4Extension>();
             *ext = Axi4Extension{};
-            ext->tx_id = dag_state_->next_tx_id++;
-            ext->master_idx = master_idx_;
             ext->task_id = task.id;
             ext->master_id = spec_.id;
             ext->slave_id = task.slave_id;
@@ -252,13 +249,15 @@ void HeteroInitiatorSC::issue_task_bursts_at(
             ext->is_write = is_write;
 
             sc_core::sc_time delay = qk.get_local_time();
-            uint64_t issue_ps = static_cast<uint64_t>(
-                (sc_core::sc_time_stamp() + delay).to_seconds() * 1e12 + 0.5);
+            uint64_t issue_ps = sc_time_to_ps(sc_core::sc_time_stamp() + delay);
             ext->issue_ps = issue_ps;
             sc_core::sc_time before = delay;
             socket->b_transport(*gp, delay);
+            if (gp->get_response_status() == tlm::TLM_ADDRESS_ERROR_RESPONSE) {
+                address_errors_++;
+            }
             sc_core::sc_time tx_dur = delay - before;
-            uint64_t lat_ps = static_cast<uint64_t>(tx_dur.to_seconds() * 1e12 + 0.5);
+            uint64_t lat_ps = sc_time_to_ps(tx_dur);
             qk.set(delay);
             if (qk.need_sync()) {
                 qk.sync();
@@ -278,16 +277,48 @@ void HeteroInitiatorSC::issue_task_bursts_at(
             } else if (lat_ps > 0) {
                 bus_xfer_intervals_.emplace_back(issue_ps, issue_ps + lat_ps);
             }
+            if (trace_exporter_ != nullptr) {
+                TraceEvent ev;
+                ev.name = ext->task_id + (ext->is_write ? "_W" : "_R");
+                ev.cat = ext->tag;
+                ev.pid = 1;
+                ev.tid = master_idx_ + 1;
+                ev.ts_ps = issue_ps;
+                ev.dur_ps = lat_ps;
+                ev.slave_id = ext->slave_id;
+                ev.bytes = b.size_bytes;
+                ev.beats = b.n_beats;
+                ev.contention_ps = 0;
+                trace_exporter_->record(std::move(ev));
+            }
+            if (dag_state_->record_tx_details &&
+                dag_state_->tx_records.size() < dag_state_->max_tx_details) {
+                TxRecord rec;
+                rec.task_id = ext->task_id;
+                rec.master_id = ext->master_id;
+                rec.slave_id = ext->slave_id;
+                rec.op = ext->is_write ? "WRITE" : "READ";
+                rec.addr = gp->get_address();
+                rec.bytes = b.size_bytes;
+                rec.beats = b.n_beats;
+                rec.issue_ps = issue_ps;
+                rec.complete_ps = issue_ps + lat_ps;
+                rec.latency_ps = lat_ps;
+                rec.contention_ps = 0;
+                rec.target_ps = ext->target_ps;
+                rec.bridge_ps = ext->bridge_ps;
+                rec.mem_queue_ps = ext->mem_queue_ps;
+                rec.resp_wait_ps = 0;
+                dag_state_->tx_records.push_back(std::move(rec));
+            }
             gp->release();
         } else {
             if (inflight_count_ >= spec_.max_outstanding) {
-                uint64_t stall_start =
-                    static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
+                uint64_t stall_start = sc_time_to_ps(sc_core::sc_time_stamp());
                 while (inflight_count_ >= spec_.max_outstanding) {
                     wait(resp_done_event_);
                 }
-                uint64_t stall_end =
-                    static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
+                uint64_t stall_end = sc_time_to_ps(sc_core::sc_time_stamp());
                 if (stall_end > stall_start) {
                     stall_intervals_.emplace_back(stall_start, stall_end);
                 }
@@ -299,8 +330,6 @@ void HeteroInitiatorSC::issue_task_bursts_at(
             gp->set_data_length(static_cast<unsigned int>(b.size_bytes));
             auto* ext = gp->get_extension<Axi4Extension>();
             *ext = Axi4Extension{};
-            ext->tx_id = dag_state_->next_tx_id++;
-            ext->master_idx = master_idx_;
             ext->task_id = task.id;
             ext->master_id = spec_.id;
             ext->slave_id = task.slave_id;
@@ -311,9 +340,7 @@ void HeteroInitiatorSC::issue_task_bursts_at(
             ext->priority = spec_.priority;
             ext->weight = spec_.weight;
             ext->is_write = is_write;
-            ext->issue_ps =
-                static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
-            ext->grant_ps = ext->issue_ps;
+            ext->issue_ps = sc_time_to_ps(sc_core::sc_time_stamp());
 
             gp_task_idx_[gp] = task_idx;
             task_inflight_[task_idx]++;
@@ -343,8 +370,8 @@ void HeteroInitiatorSC::run_thread() {
     for (size_t i = 0; i < tasks_.size(); ++i) {
         const auto& task = tasks_[i];
         for (const auto& dep_id : task.deps) {
-            while (!dag_state_->task_done[dep_id]) {
-                wait(*dag_state_->task_events[dep_id]);
+            while (!dag_state_->task_done.at(dep_id)) {
+                wait(*dag_state_->task_events.at(dep_id));
             }
         }
 
@@ -360,37 +387,49 @@ void HeteroInitiatorSC::run_thread() {
 
         uint64_t comp_ps = static_cast<uint64_t>(std::llround(task.compute_time_ns * 1000.0));
         if (comp_ps > 0) {
-            uint64_t c_start =
-                static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
+            uint64_t c_start = sc_time_to_ps(sc_core::sc_time_stamp());
             uint64_t target_end = c_start + comp_ps;
 
-            // Optional prefetch lookahead during compute window
+            // Optional RAW-safe prefetch lookahead during compute window
             if (!is_lt && spec_.prefetch_depth > 0) {
                 size_t limit = std::min(tasks_.size(), i + 1 + static_cast<size_t>(spec_.prefetch_depth));
                 for (size_t j = i + 1; j < limit; ++j) {
                     if (task_bursts_issued_[j] || tasks_[j].op != "READ") continue;
                     bool deps_ready = true;
                     for (const auto& d : tasks_[j].deps) {
-                        if (!dag_state_->task_done[d]) {
+                        if (!dag_state_->task_done.at(d)) {
                             deps_ready = false;
                             break;
                         }
                     }
-                    if (deps_ready && inflight_count_ < spec_.max_outstanding) {
+                    // Prevent speculative READ from bypassing an earlier overlapping WRITE (RAW hazard).
+                    bool raw_hazard = false;
+                    uint64_t r_start = tasks_[j].base_addr;
+                    uint64_t r_end = r_start + tasks_[j].total_bytes;
+                    for (size_t k = i + 1; k < j; ++k) {
+                        if (tasks_[k].op == "WRITE" && !dag_state_->task_done.at(tasks_[k].id)) {
+                            uint64_t w_start = tasks_[k].base_addr;
+                            uint64_t w_end = w_start + tasks_[k].total_bytes;
+                            if (r_start < w_end && w_start < r_end) {
+                                raw_hazard = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (deps_ready && !raw_hazard && inflight_count_ < spec_.max_outstanding) {
                         issue_task_bursts_at(j, false, qk);
                     }
                 }
             }
 
-            uint64_t cur_ps =
-                static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
+            uint64_t cur_ps = sc_time_to_ps(sc_core::sc_time_stamp());
             if (target_end > cur_ps) {
                 wait(sc_core::sc_time(static_cast<double>(target_end - cur_ps), sc_core::SC_PS));
             }
-            uint64_t c_end =
-                static_cast<uint64_t>(sc_core::sc_time_stamp().to_seconds() * 1e12 + 0.5);
-            if (c_end > c_start) {
-                compute_intervals_.emplace_back(c_start, c_end);
+            uint64_t c_end = sc_time_to_ps(sc_core::sc_time_stamp());
+            uint64_t recorded_end = std::min(c_end, target_end);
+            if (recorded_end > c_start) {
+                compute_intervals_.emplace_back(c_start, recorded_end);
             }
         }
 

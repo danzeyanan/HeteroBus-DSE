@@ -81,15 +81,23 @@ def _scan_file(path: Path) -> list[str]:
                             f"{path.relative_to(ROOT)}:{v_node.lineno}: literal constant for '{k_node.value}'"
                         )
 
-        # Forbid silent except Exception fallback in explorers / ai modules
+        # Forbid silent bare/Exception fallback in explorers / ai modules
         if isinstance(node, ast.ExceptHandler):
-            if isinstance(node.type, ast.Name) and node.type.id == "Exception":
+            catches_broad = node.type is None
+            if isinstance(node.type, ast.Name) and node.type.id in ("Exception", "BaseException"):
+                catches_broad = True
+            elif isinstance(node.type, ast.Tuple) and any(
+                isinstance(el, ast.Name) and el.id in ("Exception", "BaseException")
+                for el in node.type.elts
+            ):
+                catches_broad = True
+            if catches_broad:
                 if "ai/" in path.as_posix() or "dse/explorers.py" in path.as_posix():
                     # Allow only explicit re-raise or explicit error return
                     has_raise = any(isinstance(s, ast.Raise) for s in ast.walk(node))
                     if not has_raise:
                         violations.append(
-                            f"{path.relative_to(ROOT)}:{node.lineno}: silent 'except Exception' without re-raise in {path.name}"
+                            f"{path.relative_to(ROOT)}:{node.lineno}: silent broad except without re-raise in {path.name}"
                         )
 
     return violations

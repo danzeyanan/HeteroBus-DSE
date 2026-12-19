@@ -15,6 +15,7 @@ if(HETEROBUS_ENABLE_ASAN)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/install_asan")
         set(HETEROBUS_SYSTEMC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/install_asan")
     elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.local/systemc")
+        message(WARNING "Falling back to .local/systemc for ASan build; ensure it was compiled with ENABLE_PTHREADS=ON")
         set(HETEROBUS_SYSTEMC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.local/systemc")
     endif()
 else()
@@ -93,7 +94,9 @@ endif()
 set(HETEROBUS_SYSTEMC_LIBDIR "")
 if(DEFINED HETEROBUS_SYSTEMC_DIR)
     set(HETEROBUS_SYSTEMC_LIBDIR "${HETEROBUS_SYSTEMC_DIR}/lib")
-    if(EXISTS "${HETEROBUS_SYSTEMC_DIR}/lib64" AND NOT EXISTS "${HETEROBUS_SYSTEMC_DIR}/lib/libsystemc.so")
+    if(EXISTS "${HETEROBUS_SYSTEMC_DIR}/lib64" AND
+       NOT EXISTS "${HETEROBUS_SYSTEMC_DIR}/lib/libsystemc.so" AND
+       NOT EXISTS "${HETEROBUS_SYSTEMC_DIR}/lib/libsystemc.a")
         set(HETEROBUS_SYSTEMC_LIBDIR "${HETEROBUS_SYSTEMC_DIR}/lib64")
     endif()
 endif()
@@ -140,7 +143,6 @@ if(MSVC)
     target_compile_options(heterobus_sc_cli PRIVATE /W4)
 else()
     target_compile_options(heterobus_sc_cli PRIVATE -Wall -Wextra ${HETEROBUS_SAN_FLAGS})
-    target_link_options(heterobus_sc_cli PRIVATE ${HETEROBUS_SAN_FLAGS})
 endif()
 
 # Process-isolated persistent worker binary (POSIX fork / Win32 CreateProcess)
@@ -150,14 +152,13 @@ if(MSVC)
     target_compile_options(heterobus_sc_worker PRIVATE /W4)
 else()
     target_compile_options(heterobus_sc_worker PRIVATE -Wall -Wextra ${HETEROBUS_SAN_FLAGS})
-    target_link_options(heterobus_sc_worker PRIVATE ${HETEROBUS_SAN_FLAGS})
 endif()
 
-# Set RPATH on POSIX so binaries find matching libsystemc.so without LD_LIBRARY_PATH hacks
+# Set relative INSTALL_RPATH on POSIX so relocated bundles locate libsystemc.so cleanly
 if(NOT WIN32 AND NOT "${HETEROBUS_SYSTEMC_LIBDIR}" STREQUAL "")
     set_target_properties(heterobus_sc_cli heterobus_sc_worker PROPERTIES
         BUILD_RPATH "${HETEROBUS_SYSTEMC_LIBDIR}"
-        INSTALL_RPATH "${HETEROBUS_SYSTEMC_LIBDIR}"
+        INSTALL_RPATH "$ORIGIN/../lib"
     )
 endif()
 
@@ -168,7 +169,6 @@ if(MSVC)
     target_compile_options(heterobus_tests PRIVATE /W4)
 else()
     target_compile_options(heterobus_tests PRIVATE -Wall -Wextra ${HETEROBUS_SAN_FLAGS})
-    target_link_options(heterobus_tests PRIVATE ${HETEROBUS_SAN_FLAGS})
     if(NOT "${HETEROBUS_SYSTEMC_LIBDIR}" STREQUAL "")
         set_target_properties(heterobus_tests PROPERTIES
             BUILD_RPATH "${HETEROBUS_SYSTEMC_LIBDIR}"

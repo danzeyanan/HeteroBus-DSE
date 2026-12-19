@@ -35,11 +35,20 @@ def verify_zero_contention_parity(
     slaves = {s.id: s for s in req_rec.architecture.slaves}
     analytical_total = 0
     for task in req_rec.workload.tasks:
+        eff_sid = req_rec.mapping.slave_overrides.get(task.slave_id, task.slave_id)
+        eff_base = task.base_addr
+        if task.slave_id in req_rec.mapping.slave_overrides and task.slave_id in slaves:
+            orig_s = slaves[task.slave_id]
+            new_s = slaves[eff_sid]
+            if orig_s.base_addr <= eff_base < orig_s.base_addr + orig_s.size_bytes:
+                offset = eff_base - orig_s.base_addr
+                if offset < new_s.size_bytes:
+                    eff_base = new_s.base_addr + offset
         t_ps, _ = zero_contention_transfer_latency_ps(
             arch=req_rec.architecture,
-            slave=slaves[task.slave_id],
+            slave=slaves[eff_sid],
             op=task.op,
-            base_addr=task.base_addr,
+            base_addr=eff_base,
             total_bytes=task.total_bytes,
             max_outstanding=1,
         )
@@ -53,5 +62,5 @@ def verify_zero_contention_parity(
         simpy_total_ps=sp_res.total_sim_time_ps,
         max_abs_err_sc_vs_analytical_ps=err_sc,
         max_abs_err_simpy_vs_analytical_ps=err_sp,
-        passed=(err_sc == 0 and err_sp == 0),
+        passed=(sc_res.status == "ok" and sp_res.status == "ok" and err_sc == 0 and err_sp == 0),
     )

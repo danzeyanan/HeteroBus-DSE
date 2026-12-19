@@ -235,40 +235,42 @@ def run_multi_seed_campaign(
     if db_path is not None:
         db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(db_path))
-        cur = conn.cursor()
-        cur.execute(
-            """CREATE TABLE IF NOT EXISTS dse_evals (
-                algo TEXT, seed INT, eval_idx INT, topology TEXT, arbiter TEXT,
-                bus_width INT, bus_freq REAL, max_burst INT, fifo_depth INT,
-                cim_macros INT, split_rw INT,
-                throughput_gbps REAL, normalized_cost REAL, cpu_p99_ns REAL
-            )"""
-        )
-        cur.execute("DELETE FROM dse_evals")
-        for algo in algorithms:
-            for s_val, recs in zip(seeds, raw_records[algo]):
-                for r in recs:
-                    cur.execute(
-                        "INSERT INTO dse_evals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                        (
-                            algo,
-                            s_val,
-                            r.eval_idx,
-                            r.design.topology,
-                            r.design.arbiter,
-                            r.design.bus_width_bits,
-                            r.design.bus_freq_mhz,
-                            r.design.max_burst_beats,
-                            r.design.ingress_fifo_depth,
-                            r.design.cim_num_macros,
-                            1 if r.design.split_rw_channels else 0,
-                            r.throughput_gbps,
-                            r.normalized_cost,
-                            r.cpu_p99_ns,
-                        ),
-                    )
-        conn.commit()
-        conn.close()
+        try:
+            with conn:
+                cur = conn.cursor()
+                cur.execute(
+                    """CREATE TABLE IF NOT EXISTS dse_evals (
+                        algo TEXT, seed INT, eval_idx INT, topology TEXT, arbiter TEXT,
+                        bus_width INT, bus_freq REAL, max_burst INT, fifo_depth INT,
+                        cim_macros INT, split_rw INT,
+                        throughput_gbps REAL, normalized_cost REAL, cpu_p99_ns REAL
+                    )"""
+                )
+                cur.execute("DELETE FROM dse_evals")
+                for algo in algorithms:
+                    for s_val, recs in zip(seeds, raw_records[algo]):
+                        for r in recs:
+                            cur.execute(
+                                "INSERT INTO dse_evals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                                (
+                                    algo,
+                                    s_val,
+                                    r.eval_idx,
+                                    r.design.topology,
+                                    r.design.arbiter,
+                                    r.design.bus_width_bits,
+                                    r.design.bus_freq_mhz,
+                                    r.design.max_burst_beats,
+                                    r.design.ingress_fifo_depth,
+                                    r.design.cim_num_macros,
+                                    1 if r.design.split_rw_channels else 0,
+                                    r.throughput_gbps,
+                                    r.normalized_cost,
+                                    r.cpu_p99_ns,
+                                ),
+                            )
+        finally:
+            conn.close()
 
     return summary
 

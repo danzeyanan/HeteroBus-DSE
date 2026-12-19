@@ -96,20 +96,32 @@ def _parse_llm_design_point(raw: dict[str, Any]) -> DesignPoint | None:
     try:
         topo = str(raw["topology"])
         arb = str(raw["arbiter"])
-        width = int(raw["bus_width_bits"])
+        raw_width = raw["bus_width_bits"]
+        raw_burst = raw["max_burst_beats"]
+        raw_fifo = raw["ingress_fifo_depth"]
+        raw_cim = raw["cim_num_macros"]
+        if any(isinstance(v, bool) for v in (raw_width, raw_burst, raw_fifo, raw_cim, raw["bus_freq_mhz"])):
+            return None
+        width = int(raw_width)
         freq = float(raw["bus_freq_mhz"])
-        burst = int(raw["max_burst_beats"])
-        fifo = int(raw["ingress_fifo_depth"])
-        cim = int(raw["cim_num_macros"])
+        burst = int(raw_burst)
+        fifo = int(raw_fifo)
+        cim = int(raw_cim)
         raw_split = raw["split_rw_channels"]
         if isinstance(raw_split, bool):
             split_rw = raw_split
-        elif isinstance(raw_split, int):
+        elif isinstance(raw_split, int) and raw_split in (0, 1):
             split_rw = bool(raw_split)
         elif isinstance(raw_split, str):
-            split_rw = raw_split.strip().lower() in ("true", "1", "yes")
+            norm = raw_split.strip().lower()
+            if norm in ("true", "1", "yes"):
+                split_rw = True
+            elif norm in ("false", "0", "no"):
+                split_rw = False
+            else:
+                return None
         else:
-            split_rw = bool(raw_split)
+            return None
         if (
             topo not in TOPOLOGIES
             or arb not in ARBITERS

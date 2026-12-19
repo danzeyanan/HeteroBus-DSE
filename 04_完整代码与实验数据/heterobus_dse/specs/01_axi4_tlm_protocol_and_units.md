@@ -1,8 +1,8 @@
 # Spec 01: AXI4 TLM-2.0 Protocol Semantics & Integer Picosecond Timebase
 
 ## 1. Integer Picosecond Timebase
-- Clock period: `T_clk_ps = round(1_000_000.0 / freq_mhz)` (integer `uint64_t` picoseconds).
-- All SystemC `sc_time` delays and analytical formulas operate on integer picoseconds (`SC_PS`), guaranteeing 0-ps rounding drift between C++ SystemC AT, Python Analytical Oracle, and Minimal SimPy Oracle.
+- Clock period: `T_clk_ps = round(1_000_000.0 / freq_mhz)` (integer `uint64_t` picoseconds; rejects non-finite or non-positive frequencies).
+- All SystemC `sc_time` delays use exact integer conversion (`sc_time_to_ps` via `sc_time(1, SC_PS).value()`) and analytical formulas operate on integer picoseconds (`SC_PS`), guaranteeing 0-ps rounding drift between C++ SystemC AT, Python Analytical Oracle, and SimPy Reference Oracle.
 
 ## 2. AXI4 4KB Boundary & Max-Burst Splitting
 - An initiator transfer `(base_addr, total_bytes)` with bus width `beat_bytes = bus_width_bits / 8` and `max_burst_beats` (1..256) is split deterministically into AXI4 bursts:
@@ -21,5 +21,5 @@
 - Default handshake constants: `C_arb = 1`, `C_addr = 1`, `C_bresp = 1` cycles.
 
 ## 4. TLM-2.0 4-Phase AT vs LT Dual Mode
-- **AT Mode (`TLM_AT`)**: Full `BEGIN_REQ -> END_REQ -> BEGIN_RESP -> END_RESP` via `nb_transport_fw` / `nb_transport_bw` with bounded ingress FIFO backpressure (`END_REQ` delayed when FIFO is full).
-- **LT Mode (`TLM_LT`)**: `b_transport` with `tlm_quantumkeeper` (no bus queuing contention; serves strictly as speedup & accuracy-loss baseline, never for topology pruning).
+- **AT Mode (`TLM_AT`)**: Full `BEGIN_REQ -> END_REQ -> BEGIN_RESP -> END_RESP` via `nb_transport_fw` / `nb_transport_bw` with bounded ingress FIFO backpressure (`END_REQ` delayed when FIFO is full), length-aware overflow-safe address decoding (`TLM_ADDRESS_ERROR_RESPONSE`), and payload refcount retention across initiator callbacks.
+- **LT Mode (`TLM_LT`)**: `b_transport` with `tlm_quantumkeeper` (records trace/tx_records and address errors without bus queuing contention; serves strictly as speedup & accuracy-loss baseline, never for topology pruning).

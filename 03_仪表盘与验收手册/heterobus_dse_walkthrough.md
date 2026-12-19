@@ -14,13 +14,13 @@
 
 | 验证项 | 覆盖范围 | 实测结果 |
 | :--- | :--- | :--- |
-| C++ 核心测试（Release） | `ctest --test-dir build_release` | **14 / 14 PASSED** |
-| C++ 内存与未定义行为检查 | `ctest --test-dir build`（ASan / UBSan） | **14 / 14 PASSED** |
+| C++ 核心测试（Release） | `ctest --test-dir build_release` | **24 / 24 PASSED** |
+| C++ 内存与未定义行为检查 | `ctest --test-dir build`（ASan / UBSan） | **24 / 24 PASSED** |
 | Python 静态规范检查 | `ruff check python/ tests/ tools/ scripts/` | **0 告警 / 0 错误** |
-| Python 类型检查 | `mypy --strict python/heterobus/` | **36 个源文件 0 错误** |
-| Python 集成与随机边界测试 | `pytest tests/ -v`（含 Hypothesis 4KB 随机突发与对齐 SimPy 差分对拍） | **17 / 17 PASSED** |
+| Python 类型检查 | `mypy --strict python/heterobus/` | **34 个源文件 0 错误** |
+| Python 集成与随机边界测试 | `pytest tests/ -v`（含 Hypothesis 4KB 随机突发与对齐 SimPy 差分对拍） | **37 / 37 PASSED** |
 | 三方零误差一致性 | `heterobus doctor`（解析解 vs SystemC AT vs SimPy） | **PASS（`0 ps` 误差，`74,000 ps`）** |
-| 静态扫描与数据溯源 | `tools/forbid_fabrication.py`、`tools/check_claims.py` | **ALL PASSED** |
+| 静态扫描与数据溯源 | `tools/forbid_fabrication.py`、`python3 [-O] tools/check_claims.py` | **ALL PASSED** |
 
 ## 3. 主要实测结果汇总（对应图 1 – 图 8）
 

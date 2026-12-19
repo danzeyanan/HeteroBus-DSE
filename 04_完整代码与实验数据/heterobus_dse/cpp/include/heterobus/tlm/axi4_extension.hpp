@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -10,10 +11,15 @@
 
 namespace heterobus {
 
+inline uint64_t sc_time_to_ps(const sc_core::sc_time& t) {
+    const auto ps_ticks = sc_core::sc_time(1, sc_core::SC_PS).value();
+    if (ps_ticks > 0) {
+        return static_cast<uint64_t>(t.value() / ps_ticks);
+    }
+    return static_cast<uint64_t>(std::llround(t.to_seconds() * 1e12));
+}
+
 struct Axi4Extension : public tlm::tlm_extension<Axi4Extension> {
-    uint64_t tx_id = 0;
-    int master_idx = 0;
-    int slave_idx = 0;
     std::string task_id;
     std::string master_id;
     std::string slave_id;
@@ -26,23 +32,12 @@ struct Axi4Extension : public tlm::tlm_extension<Axi4Extension> {
     bool is_write = false;
 
     uint64_t issue_ps = 0;
-    uint64_t grant_ps = 0;
-    uint64_t req_done_ps = 0;
-    uint64_t mem_start_ps = 0;
-    uint64_t mem_done_ps = 0;
-    uint64_t resp_grant_ps = 0;
-    uint64_t complete_ps = 0;
-
-    uint64_t contention_ps = 0;
     uint64_t arb_wait_ps = 0;
     uint64_t req_xfer_ps = 0;
-    uint64_t resp_xfer_ps = 0;
     uint64_t target_ps = 0;
     uint64_t mem_queue_ps = 0;
     uint64_t resp_wait_ps = 0;
     uint64_t bridge_ps = 0;
-    uint64_t transfer_ps = 0;
-    bool has_grant = false;
 
     tlm_extension_base* clone() const override {
         return new Axi4Extension(*this);
@@ -57,11 +52,12 @@ class AxiPayloadPool : public tlm::tlm_mm_interface {
 public:
     AxiPayloadPool() = default;
     ~AxiPayloadPool() override {
-        for (auto* gp : free_list_) {
+        for (auto& gp : owned_) {
+            gp->set_mm(nullptr);
             gp->reset();
-            delete gp;
         }
         free_list_.clear();
+        owned_.clear();
     }
 
     tlm::tlm_generic_payload* allocate() {
@@ -70,10 +66,12 @@ public:
             gp = free_list_.back();
             free_list_.pop_back();
         } else {
-            gp = new tlm::tlm_generic_payload(this);
-            auto* ext = new Axi4Extension();
-            gp->set_extension(ext);
+            auto owned_gp = std::make_unique<tlm::tlm_generic_payload>(this);
+            owned_gp->set_extension(new Axi4Extension());
+            gp = owned_gp.get();
+            owned_.push_back(std::move(owned_gp));
         }
+        gp->set_response_status(tlm::TLM_INCOMPLETE_RESPONSE);
         gp->acquire();
         return gp;
     }
@@ -84,6 +82,7 @@ public:
     }
 
 private:
+    std::vector<std::unique_ptr<tlm::tlm_generic_payload>> owned_;
     std::vector<tlm::tlm_generic_payload*> free_list_;
 };
 

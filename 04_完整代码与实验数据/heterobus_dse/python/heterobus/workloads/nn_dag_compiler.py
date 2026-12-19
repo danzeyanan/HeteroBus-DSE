@@ -89,27 +89,24 @@ def compile_nn_layers_to_dag(
     total_tiles = 0
 
     selected = layers[:max_layers] if max_layers is not None else layers
-    dram_cursor = dram_slave.base_addr
-    sram_cursor = sram_slave.base_addr
+    slave_cursors: dict[str, int] = {s.id: s.base_addr for s in arch.slaves}
 
     def _alloc(slave_id: str, size: int) -> tuple[str, int]:
-        nonlocal dram_cursor, sram_cursor
         if slave_id in slave_by_id:
             sl = slave_by_id[slave_id]
         elif slave_id.upper() == "DRAM":
             sl = dram_slave
         else:
             sl = sram_slave
-        if sl.id == dram_slave.id:
-            if dram_cursor + size > sl.base_addr + sl.size_bytes:
-                dram_cursor = sl.base_addr
-            addr = dram_cursor
-            dram_cursor += ((size + 63) // 64) * 64
-            return sl.id, addr
-        if sram_cursor + size > sl.base_addr + sl.size_bytes:
-            sram_cursor = sl.base_addr
-        addr = sram_cursor
-        sram_cursor += ((size + 63) // 64) * 64
+        if size > sl.size_bytes:
+            raise ValueError(
+                f"Allocation of {size} bytes exceeds slave '{sl.id}' capacity ({sl.size_bytes} bytes)."
+            )
+        cur = slave_cursors[sl.id]
+        if cur + size > sl.base_addr + sl.size_bytes:
+            cur = sl.base_addr
+        addr = cur
+        slave_cursors[sl.id] = cur + ((size + 63) // 64) * 64
         return sl.id, addr
 
     for idx, layer in enumerate(selected):

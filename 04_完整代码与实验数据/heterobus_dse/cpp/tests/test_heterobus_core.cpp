@@ -8,6 +8,7 @@
 #endif
 #include <windows.h>
 #else
+#include <cerrno>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -15,7 +16,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -35,9 +38,17 @@ namespace {
 nlohmann::json run_sim_forked(const SimulationRequest& req) {
 #ifdef _WIN32
     SetEnvironmentVariableA("SYSTEMC_DISABLE_COPYRIGHT_MESSAGE", "1");
-    wchar_t exe_buf[MAX_PATH];
-    DWORD exe_len = GetModuleFileNameW(nullptr, exe_buf, MAX_PATH);
-    std::wstring self_exe(exe_buf, exe_len > 0 ? exe_len : 0);
+    std::vector<wchar_t> exe_buf(MAX_PATH);
+    std::wstring self_exe;
+    while (true) {
+        DWORD exe_len = GetModuleFileNameW(nullptr, exe_buf.data(), static_cast<DWORD>(exe_buf.size()));
+        if (exe_len == 0) break;
+        if (exe_len < exe_buf.size() - 1) {
+            self_exe.assign(exe_buf.data(), exe_len);
+            break;
+        }
+        exe_buf.resize(exe_buf.size() * 2);
+    }
 
     SECURITY_ATTRIBUTES sa{};
     sa.nLength = sizeof(sa);
@@ -75,7 +86,21 @@ nlohmann::json run_sim_forked(const SimulationRequest& req) {
         &pi);
     CloseHandle(child_stdin_rd);
     CloseHandle(child_stdout_wr);
-    EXPECT_TRUE(ok);
+    if (!ok) {
+        CloseHandle(child_stdin_wr);
+        CloseHandle(child_stdout_rd);
+        ADD_FAILURE() << "CreateProcessW failed for test worker";
+        return nlohmann::json::object();
+    }
+
+    std::string out;
+    std::thread reader([&]() {
+        char buf[4096];
+        DWORD bytes_read = 0;
+        while (ReadFile(child_stdout_rd, buf, sizeof(buf), &bytes_read, nullptr) && bytes_read > 0) {
+            out.append(buf, static_cast<size_t>(bytes_read));
+        }
+    });
 
     std::string payload = heterobus::serialize_simulation_request(req).dump() + "\n";
     size_t offset = 0;
@@ -94,15 +119,9 @@ nlohmann::json run_sim_forked(const SimulationRequest& req) {
     }
     CloseHandle(child_stdin_wr);
 
-    std::string out;
-    char buf[4096];
-    DWORD bytes_read = 0;
-    while (ReadFile(child_stdout_rd, buf, sizeof(buf), &bytes_read, nullptr) && bytes_read > 0) {
-        out.append(buf, static_cast<size_t>(bytes_read));
-    }
-    CloseHandle(child_stdout_rd);
-
     WaitForSingleObject(pi.hProcess, INFINITE);
+    if (reader.joinable()) reader.join();
+    CloseHandle(child_stdout_rd);
     DWORD exit_code = 1;
     GetExitCodeProcess(pi.hProcess, &exit_code);
     CloseHandle(pi.hProcess);
@@ -118,21 +137,38 @@ nlohmann::json run_sim_forked(const SimulationRequest& req) {
         close(pipefd[0]);
         auto res = run_systemc_simulation(req);
         std::string s = res.dump();
-        ssize_t written = write(pipefd[1], s.data(), s.size());
-        (void)written;
+        const char* ptr = s.data();
+        size_t rem = s.size();
+        while (rem > 0) {
+            ssize_t written = write(pipefd[1], ptr, rem);
+            if (written < 0) {
+                if (errno == EINTR) continue;
+                break;
+            }
+            if (written == 0) break;
+            ptr += written;
+            rem -= static_cast<size_t>(written);
+        }
         close(pipefd[1]);
         _exit(0);
     }
     close(pipefd[1]);
     std::string out;
     char buf[4096];
-    ssize_t n = 0;
-    while ((n = read(pipefd[0], buf, sizeof(buf))) > 0) {
-        out.append(buf, static_cast<size_t>(n));
+    while (true) {
+        ssize_t n = read(pipefd[0], buf, sizeof(buf));
+        if (n > 0) {
+            out.append(buf, static_cast<size_t>(n));
+        } else if (n == 0) {
+            break;
+        } else if (errno != EINTR) {
+            break;
+        }
     }
     close(pipefd[0]);
     int st = 0;
-    waitpid(pid, &st, 0);
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {
+    }
     EXPECT_TRUE(WIFEXITED(st));
     EXPECT_EQ(WEXITSTATUS(st), 0);
     return nlohmann::json::parse(out);
@@ -175,8 +211,8 @@ TEST(DrRArbiterFairnessTest, VariableBurstBandwidthErrorUnder1Percent) {
     uint64_t bytes_served[2] = {0, 0};
     for (int step = 0; step < 2000; ++step) {
         std::vector<ArbRequest> cands = {
-            {0, 0, 1, 1, 4, 64, 0},
-            {1, 1, 1, 1, 4, 512, 0},
+            {0, 1, 4, 64, 0},
+            {1, 1, 4, 512, 0},
         };
         int w = arb->select(cands, static_cast<uint64_t>(step) * 1000ULL, 1000ULL);
         ASSERT_GE(w, 0);
@@ -194,8 +230,8 @@ TEST(Axi4QosAgingTest, LowQosRequestNotStarvedAfterAging) {
 
     // At t=0, HIGH (qos=12) beats LOW (qos=2)
     std::vector<ArbRequest> cands = {
-        {0, 0, 1, 1, 12, 64, 0},
-        {1, 1, 1, 1, 2, 64, 0},
+        {0, 1, 12, 64, 0},
+        {1, 1, 2, 64, 0},
     };
     EXPECT_EQ(arb->select(cands, 0, 1000), 0);
 
@@ -521,7 +557,7 @@ TEST(AddressDecodeErrorTest, OutOfRangeAddressReturnsError) {
     };
     auto res = run_sim_forked(req);
     EXPECT_EQ(res.at("status"), "error");
-    EXPECT_GE(res.at("address_errors").get<uint64_t>(), 1u);
+    EXPECT_EQ(res.at("address_errors").get<uint64_t>(), 1u);
 }
 
 TEST(HierarchicalIsolationTest, LocalTrafficUnaffectedByBackboneLoad) {
@@ -651,8 +687,334 @@ TEST(SixStateAttributionTest, SumEqualsActiveWindowZeroPs) {
         uint64_t active_w = m.at("active_window_ps").get<uint64_t>();
         uint64_t idle_ps = m.at("idle_time_ps").get<uint64_t>();
         EXPECT_EQ(sum6, active_w);
-        EXPECT_EQ(active_w + idle_ps, sim_ps);
+    EXPECT_EQ(active_w + idle_ps, sim_ps);
     }
+}
+
+TEST(TlmLtModeTest, MatchesAnalyticalLatencyAndRecordsDetails) {
+    SimulationRequest req;
+    req.architecture.topology = "shared_bus";
+    req.architecture.tlm_mode = "TLM_LT";
+    req.architecture.bus_width_bits = 128;
+    req.architecture.bus_freq_mhz = 1000.0;
+    req.architecture.c_arb_cycles = 1;
+    req.architecture.c_addr_cycles = 1;
+    req.architecture.c_bresp_cycles = 1;
+    req.architecture.max_burst_beats = 16;
+
+    MasterSpec m;
+    m.id = "CPU";
+    m.kind = "CPU";
+    req.architecture.masters = {m};
+
+    SlaveSpec sram;
+    sram.id = "SRAM";
+    sram.kind = "SimpleSRAM";
+    sram.base_addr = 0;
+    sram.size_bytes = 1024 * 1024;
+    sram.read_latency_ns = 10.0;
+    req.architecture.slaves = {sram};
+
+    req.workload.name = "lt_test";
+    req.workload.tasks = {
+        {"t0", "CPU", "SRAM", "READ", 0, 256, 0.0, 4, {}, "normal"},
+    };
+    req.options.record_tx_details = true;
+
+    auto res = run_sim_forked(req);
+    EXPECT_EQ(res.at("status"), "ok");
+    ASSERT_EQ(res.at("tx_records").size(), 1u);
+    EXPECT_EQ(res.at("tx_records")[0].at("latency_ps").get<uint64_t>(), 28000u);
+}
+
+TEST(ArbitersFpWrrUnknownTest, SelectsExpectedMastersAndRejectsUnknown) {
+    std::vector<MasterSpec> masters(2);
+    masters[0].id = "M0";
+    masters[0].weight = 2;
+    masters[1].id = "M1";
+    masters[1].weight = 1;
+
+    auto fp = create_arbiter("FP", masters, 256, 32);
+    std::vector<ArbRequest> cands = {
+        {0, 1, 4, 64, 0},
+        {1, 5, 4, 64, 1000},
+    };
+    EXPECT_EQ(fp->select(cands, 1000, 1000), 1);
+
+    auto wrr = create_arbiter("WRR", masters, 256, 32);
+    int m0_wins = 0;
+    int m1_wins = 0;
+    for (int i = 0; i < 6; ++i) {
+        int w = wrr->select(cands, static_cast<uint64_t>(i) * 1000ULL, 1000);
+        ASSERT_GE(w, 0);
+        if (cands[static_cast<size_t>(w)].master_idx == 0) m0_wins++;
+        else m1_wins++;
+    }
+    EXPECT_EQ(m0_wins, 4);
+    EXPECT_EQ(m1_wins, 2);
+
+    EXPECT_THROW(create_arbiter("UNKNOWN", masters, 256, 32), std::invalid_argument);
+}
+
+TEST(DrrSmallQuantumLargeBurstTest, RefillsInExactRoundsWithoutStall) {
+    std::vector<MasterSpec> masters(2);
+    masters[0].id = "M0";
+    masters[0].weight = 1;
+    masters[1].id = "M1";
+    masters[1].weight = 1;
+
+    auto arb = create_arbiter("DRR", masters, 16, 32);
+    std::vector<ArbRequest> cands = {
+        {0, 1, 4, 16384, 0},
+        {1, 1, 4, 16384, 0},
+    };
+    int w0 = arb->select(cands, 0, 1000);
+    int w1 = arb->select(cands, 1000, 1000);
+    EXPECT_EQ(w0, 0);
+    EXPECT_EQ(w1, 1);
+}
+
+TEST(TdmaSubCycleAlignmentTest, LandsExactlyOnNextSlotBoundary) {
+    std::vector<MasterSpec> masters(2);
+    masters[0].id = "M0";
+    masters[0].tdma_slot_cycles = 10;
+    masters[1].id = "M1";
+    masters[1].tdma_slot_cycles = 10;
+    auto arb = create_arbiter("TDMA", masters, 256, 32);
+    // Mid-cycle at 1500 ps with 1000 ps clock -> slot 0 ends at 10000 ps -> wait = 8500 ps.
+    EXPECT_EQ(arb->next_slot_wait_ps(1500, 1000), 8500u);
+    EXPECT_EQ(arb->next_slot_wait_ps(10500, 1000), 9500u);
+}
+
+TEST(BridgeDownsizerAndBackpressureTest, HandlesNarrowBackboneAndSmallFifo) {
+    SimulationRequest req;
+    req.architecture.topology = "hierarchical_bus";
+    req.architecture.bus_width_bits = 64;  // 8B backbone (downsizer from 32B local)
+    req.architecture.bus_freq_mhz = 1000.0;
+    req.architecture.bridge.local_width_bits = 256;
+    req.architecture.bridge.local_freq_mhz = 500.0;
+    req.architecture.bridge.cdc_sync_cycles = 2;
+    req.architecture.bridge.store_and_forward = true;
+    req.architecture.bridge.fifo_depth = 1;
+    req.architecture.bridge.local_masters = {"CPU"};
+
+    MasterSpec cpu;
+    cpu.id = "CPU";
+    cpu.kind = "CPU";
+    cpu.max_outstanding = 4;
+    req.architecture.masters = {cpu};
+
+    SlaveSpec sram;
+    sram.id = "SRAM";
+    sram.kind = "SimpleSRAM";
+    sram.base_addr = 0;
+    sram.size_bytes = 1024 * 1024;
+    sram.read_latency_ns = 15.0;
+    req.architecture.slaves = {sram};
+
+    req.workload.name = "bridge_downsize_bp";
+    req.workload.tasks = {
+        {"t0", "CPU", "SRAM", "READ", 0, 1024, 0.0, 4, {}, "normal"},
+    };
+    req.options.record_tx_details = true;
+
+    auto res = run_sim_forked(req);
+    EXPECT_EQ(res.at("status"), "ok");
+    EXPECT_EQ(res.at("total_bytes").get<uint64_t>(), 1024u);
+    EXPECT_GT(res.at("bridge_pack_cycles").get<uint64_t>(), 0u);
+}
+
+TEST(PrefetchComputeConservationAndRawOrderTest, PreservesAttributionAndAvoidsRawBypass) {
+    SimulationRequest req;
+    req.architecture.topology = "shared_bus";
+    req.architecture.bus_width_bits = 128;
+    req.architecture.bus_freq_mhz = 1000.0;
+
+    MasterSpec m;
+    m.id = "VPU";
+    m.kind = "VPU";
+    m.max_outstanding = 4;
+    m.prefetch_depth = 2;
+    req.architecture.masters = {m};
+
+    SlaveSpec sram;
+    sram.id = "SRAM";
+    sram.kind = "SimpleSRAM";
+    sram.base_addr = 0;
+    sram.size_bytes = 1024 * 1024;
+    sram.read_latency_ns = 10.0;
+    sram.write_latency_ns = 10.0;
+    req.architecture.slaves = {sram};
+
+    // t1 writes [256..512), t2 reads [256..512) -> t2 must NOT prefetch before t1 finishes!
+    req.workload.name = "prefetch_raw";
+    req.workload.tasks = {
+        {"t0", "VPU", "SRAM", "READ", 0, 256, 80.0, 4, {}, "normal"},
+        {"t1", "VPU", "SRAM", "WRITE", 256, 256, 0.0, 4, {}, "normal"},
+        {"t2", "VPU", "SRAM", "READ", 256, 256, 0.0, 4, {}, "normal"},
+    };
+    req.options.record_tx_details = true;
+
+    auto res = run_sim_forked(req);
+    EXPECT_EQ(res.at("status"), "ok");
+    const auto& txs = res.at("tx_records");
+    uint64_t t1_issue = 0;
+    uint64_t t2_issue = 0;
+    for (const auto& r : txs) {
+        if (r.at("task_id") == "t1") t1_issue = r.at("issue_ps").get<uint64_t>();
+        if (r.at("task_id") == "t2") t2_issue = r.at("issue_ps").get<uint64_t>();
+    }
+    EXPECT_GE(t2_issue, t1_issue);
+    const auto& mv = res.at("masters").at("VPU");
+    EXPECT_LE(mv.at("compute_time_ps").get<uint64_t>(), 80000u);
+}
+
+TEST(MultiPortSramAndClosedPageDramTest, ParallelPortsAndClosedPageLatency) {
+    auto build_sram = [](int ports) {
+        SimulationRequest req;
+        req.architecture.topology = "crossbar";
+        req.architecture.bus_width_bits = 128;
+        req.architecture.bus_freq_mhz = 1000.0;
+        MasterSpec m0;
+        m0.id = "M0";
+        m0.kind = "CPU";
+        m0.max_outstanding = 4;
+        req.architecture.masters = {m0};
+        SlaveSpec sram;
+        sram.id = "SRAM";
+        sram.kind = "SimpleSRAM";
+        sram.base_addr = 0;
+        sram.size_bytes = 1024 * 1024;
+        sram.read_latency_ns = 40.0;
+        sram.num_ports = ports;
+        req.architecture.slaves = {sram};
+        req.workload.name = "mp_sram";
+        req.workload.tasks = {
+            {"t0", "M0", "SRAM", "READ", 0, 512, 0.0, 4, {}, "normal"},
+        };
+        return req;
+    };
+    auto r1 = run_sim_forked(build_sram(1));
+    auto r2 = run_sim_forked(build_sram(2));
+    EXPECT_LT(r2.at("total_sim_time_ps").get<uint64_t>(), r1.at("total_sim_time_ps").get<uint64_t>());
+
+    SimulationRequest dram_req;
+    dram_req.architecture.topology = "shared_bus";
+    MasterSpec m;
+    m.id = "CPU";
+    m.kind = "CPU";
+    m.max_outstanding = 1;
+    dram_req.architecture.masters = {m};
+    SlaveSpec dram;
+    dram.id = "DRAM";
+    dram.kind = "BankedDRAM";
+    dram.base_addr = 0;
+    dram.size_bytes = 1024 * 1024;
+    dram.page_policy = "closed_page";
+    dram.t_rp_ns = 14.0;
+    dram.t_rcd_ns = 14.0;
+    dram.t_cas_ns = 14.0;
+    dram_req.architecture.slaves = {dram};
+    dram_req.workload.name = "closed_page";
+    dram_req.workload.tasks = {
+        {"t0", "CPU", "DRAM", "READ", 0, 64, 0.0, 4, {}, "normal"},
+        {"t1", "CPU", "DRAM", "READ", 64, 64, 0.0, 4, {"t0"}, "normal"},
+    };
+    dram_req.options.record_tx_details = true;
+    auto rd = run_sim_forked(dram_req);
+    EXPECT_EQ(rd.at("status"), "ok");
+    EXPECT_EQ(rd.at("dram_row_hits").get<uint64_t>(), 0u);
+    EXPECT_EQ(rd.at("dram_row_conflicts").get<uint64_t>(), 2u);
+    EXPECT_EQ(rd.at("tx_records")[0].at("target_ps").get<uint64_t>(), 42000u);
+}
+
+TEST(ParseValidationGuardsTest, RejectsInvalidDomainAndTraversalPaths) {
+    nlohmann::json base = {
+        {"schema_version", 2},
+        {"architecture",
+         {
+             {"schema_version", 2},
+             {"topology", "shared_bus"},
+             {"bus_width_bits", 128},
+             {"bus_freq_mhz", 1000.0},
+             {"masters", {{{"id", "CPU"}, {"kind", "CPU"}}}},
+             {"slaves", {{{"id", "SRAM"}, {"kind", "SimpleSRAM"}, {"base_addr", 0}, {"size_bytes", 65536}}}},
+         }},
+        {"workload",
+         {
+             {"name", "val"},
+             {"tasks", {{{"id", "t0"}, {"master_id", "CPU"}, {"slave_id", "SRAM"}, {"op", "READ"}, {"base_addr", 0}, {"total_bytes", 64}}}},
+         }},
+    };
+    EXPECT_NO_THROW(parse_simulation_request(base));
+
+    auto bad_freq = base;
+    bad_freq["architecture"]["bus_freq_mhz"] = 0.0;
+    EXPECT_THROW(parse_simulation_request(bad_freq), std::invalid_argument);
+
+    auto bad_width = base;
+    bad_width["architecture"]["bus_width_bits"] = 4;
+    EXPECT_THROW(parse_simulation_request(bad_width), std::invalid_argument);
+
+    auto bad_path = base;
+    bad_path["options"] = {{"trace_json_path", "../escape.json"}};
+    EXPECT_THROW(parse_simulation_request(bad_path), std::invalid_argument);
+
+    auto bad_ext = base;
+    bad_ext["options"] = {{"vcd_path", "not_a_vcd.txt"}};
+    EXPECT_THROW(parse_simulation_request(bad_ext), std::invalid_argument);
+}
+
+TEST(LargeTxDetailsResponseTest, StreamsOver4KbPipeWithoutDeadlock) {
+    SimulationRequest req;
+    req.architecture.topology = "shared_bus";
+    req.architecture.bus_width_bits = 128;
+    req.architecture.bus_freq_mhz = 1000.0;
+    req.architecture.max_burst_beats = 4;
+    MasterSpec m;
+    m.id = "CIM";
+    m.kind = "CIM";
+    m.max_outstanding = 4;
+    req.architecture.masters = {m};
+    SlaveSpec sram;
+    sram.id = "SRAM";
+    sram.kind = "SimpleSRAM";
+    sram.base_addr = 0;
+    sram.size_bytes = 1024 * 1024;
+    req.architecture.slaves = {sram};
+    req.workload.name = "large_tx_resp";
+    req.workload.tasks = {
+        {"t0", "CIM", "SRAM", "READ", 0, 8192, 0.0, 4, {}, "normal"},
+    };
+    req.options.record_tx_details = true;
+    req.options.max_tx_details = 256;
+
+    auto res = run_sim_forked(req);
+    EXPECT_EQ(res.at("status"), "ok");
+    EXPECT_GT(res.dump().size(), 8192u);
+}
+
+TEST(DeadlockNoLeakTest, InflightPayloadsCleanedUpUnderSanitizer) {
+    SimulationRequest req;
+    req.architecture.topology = "shared_bus";
+    MasterSpec m;
+    m.id = "CPU";
+    m.kind = "CPU";
+    m.max_outstanding = 4;
+    req.architecture.masters = {m};
+    SlaveSpec sram;
+    sram.id = "SRAM";
+    sram.kind = "SimpleSRAM";
+    sram.base_addr = 0;
+    sram.size_bytes = 65536;
+    req.architecture.slaves = {sram};
+    req.workload.name = "deadlock_cleanup";
+    req.workload.tasks = {
+        {"t0", "CPU", "SRAM", "READ", 0, 256, 0.0, 4, {"t1"}, "normal"},
+        {"t1", "CPU", "SRAM", "READ", 256, 256, 0.0, 4, {"t0"}, "normal"},
+    };
+    auto res = run_sim_forked(req);
+    EXPECT_EQ(res.at("status"), "deadlock");
 }
 
 int sc_main(int argc, char* argv[]) {

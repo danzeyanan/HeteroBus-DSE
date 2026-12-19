@@ -76,6 +76,12 @@ class SlaveConfig(BaseModel):
     mem_freq_mhz: Annotated[float, Field(ge=50.0, le=3000.0)] = 1000.0
     num_ports: Annotated[int, Field(ge=1, le=4)] = 1
 
+    @model_validator(mode="after")
+    def _validate_port_width(self) -> SlaveConfig:
+        if self.port_width_bits % 8 != 0:
+            raise ValueError(f"port_width_bits must be a multiple of 8, got {self.port_width_bits}")
+        return self
+
 
 class BridgeConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -125,6 +131,8 @@ class ArchitectureSpec(BaseModel):
 
     @model_validator(mode="after")
     def _validate_invariants(self) -> ArchitectureSpec:
+        if self.schema_version != 2:
+            raise ValueError(f"Unsupported architecture schema_version={self.schema_version}; expected 2.")
         m_ids = [m.id for m in self.masters]
         if len(m_ids) != len(set(m_ids)):
             raise ValueError("Duplicate master IDs detected in ArchitectureSpec.")
@@ -145,4 +153,6 @@ class ArchitectureSpec(BaseModel):
             unknown_s = [s for s in self.bridge.local_slaves if s not in s_ids]
             if unknown_s:
                 raise ValueError(f"Bridge local_slaves not in slaves list: {unknown_s}")
+            if not self.bridge.local_masters and self.bridge.local_slaves:
+                raise ValueError("hierarchical_bus defines local_slaves without local_masters.")
         return self

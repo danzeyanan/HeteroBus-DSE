@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Any, Literal, cast
 
 from heterobus.analytical.axi_formulas import analytical_feasibility_upper_bound
 from heterobus.analytical.cost_proxy import CostWeights, compute_normalized_cost
@@ -140,9 +140,9 @@ class EvalRecord:
 
 def apply_design_point(base_arch: ArchitectureSpec, dp: DesignPoint) -> ArchitectureSpec:
     arch = base_arch.model_copy(deep=True)
-    arch.topology = dp.topology  # type: ignore[assignment]
-    arch.arbiter = dp.arbiter  # type: ignore[assignment]
-    arch.bus_width_bits = dp.bus_width_bits  # type: ignore[assignment]
+    arch.topology = cast(Literal["shared_bus", "crossbar", "hierarchical_bus"], dp.topology)
+    arch.arbiter = cast(Literal["FP", "RR", "WRR", "DRR", "TDMA", "AXI4_QOS"], dp.arbiter)
+    arch.bus_width_bits = cast(Literal[32, 64, 128, 256, 512], dp.bus_width_bits)
     arch.bus_freq_mhz = dp.bus_freq_mhz
     arch.max_burst_beats = dp.max_burst_beats
     arch.ingress_fifo_depth = dp.ingress_fifo_depth

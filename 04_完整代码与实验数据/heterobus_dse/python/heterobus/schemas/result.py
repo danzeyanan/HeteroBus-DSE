@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+ResultStatus = Literal["ok", "error", "deadlock", "timeout", "crashed"]
 
 
 class TxDetail(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     task_id: str
     master_id: str
     slave_id: str
@@ -24,6 +30,8 @@ class TxDetail(BaseModel):
 
 
 class MasterMetrics(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     master_id: str
     kind: str
     transactions: int
@@ -55,8 +63,10 @@ class MasterMetrics(BaseModel):
 
 
 class SimulationResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     schema_version: int = 2
-    status: str = "ok"
+    status: ResultStatus = "ok"
     error_message: str = ""
     tlm_mode: str = "TLM_AT"
     total_sim_time_ps: int = 0

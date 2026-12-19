@@ -7,6 +7,7 @@
 #endif
 #include <windows.h>
 #else
+#include <poll.h>
 #include <signal.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -14,9 +15,12 @@
 #endif
 
 #include <algorithm>
-#include <cstdlib>
+#include <cerrno>
+#include <chrono>
 #include <iostream>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 #include <systemc>
@@ -53,6 +57,21 @@ std::string execute_single_json(const std::string& line) {
 }
 
 #ifdef _WIN32
+std::wstring get_self_exe_path_win32() {
+    std::vector<wchar_t> buf(MAX_PATH);
+    while (true) {
+        DWORD len = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
+        if (len == 0) return {};
+        if (len < buf.size() - 1) {
+            return std::wstring(buf.data(), len);
+        }
+        buf.resize(buf.size() * 2);
+        if (buf.size() > 32768) {
+            return std::wstring(buf.data(), len);
+        }
+    }
+}
+
 std::string run_isolated_win32(const std::wstring& exe_path, const std::string& line, int timeout_s) {
     SECURITY_ATTRIBUTES sa{};
     sa.nLength = sizeof(sa);
@@ -105,6 +124,16 @@ std::string run_isolated_win32(const std::wstring& exe_path, const std::string& 
         return nlohmann::json({{"schema_version", 2}, {"status", "error"}, {"error_message", "CreateProcess failed"}}).dump();
     }
 
+    // Drain stdout concurrently on a background thread to avoid 4 KB pipe deadlocks.
+    std::string result;
+    std::thread reader([&]() {
+        char buf[4096];
+        DWORD bytes_read = 0;
+        while (ReadFile(child_stdout_rd, buf, sizeof(buf), &bytes_read, nullptr) && bytes_read > 0) {
+            result.append(buf, static_cast<size_t>(bytes_read));
+        }
+    });
+
     std::string payload = line + "\n";
     size_t offset = 0;
     while (offset < payload.size()) {
@@ -127,18 +156,15 @@ std::string run_isolated_win32(const std::wstring& exe_path, const std::string& 
     if (wait_rc == WAIT_TIMEOUT) {
         TerminateProcess(pi.hProcess, 124);
         WaitForSingleObject(pi.hProcess, 1000);
+        CancelIoEx(child_stdout_rd, nullptr);
+        if (reader.joinable()) reader.join();
         CloseHandle(child_stdout_rd);
         CloseHandle(pi.hProcess);
         CloseHandle(pi.hThread);
         return nlohmann::json({{"schema_version", 2}, {"status", "timeout"}, {"error_message", "worker child timed out"}}).dump();
     }
 
-    std::string result;
-    char buf[4096];
-    DWORD bytes_read = 0;
-    while (ReadFile(child_stdout_rd, buf, sizeof(buf), &bytes_read, nullptr) && bytes_read > 0) {
-        result.append(buf, static_cast<size_t>(bytes_read));
-    }
+    if (reader.joinable()) reader.join();
     CloseHandle(child_stdout_rd);
 
     DWORD exit_code = 1;
@@ -148,6 +174,13 @@ std::string run_isolated_win32(const std::wstring& exe_path, const std::string& 
 
     while (!result.empty() && (result.back() == '\n' || result.back() == '\r')) {
         result.pop_back();
+    }
+    if (exit_code != 0) {
+        return nlohmann::json({
+            {"schema_version", 2},
+            {"status", "crashed"},
+            {"error_message", "worker child exited with code " + std::to_string(exit_code)},
+        }).dump();
     }
     if (result.empty()) {
         return nlohmann::json({{"schema_version", 2}, {"status", "crashed"}, {"error_message", "worker child exited without output"}}).dump();
@@ -171,6 +204,11 @@ std::string run_isolated_posix(const std::string& line, int timeout_s) {
     if (pid == 0) {
         close(pipefd[0]);
         dup2(STDERR_FILENO, STDOUT_FILENO);
+        sigset_t sigset;
+        sigemptyset(&sigset);
+        sigaddset(&sigset, SIGALRM);
+        sigprocmask(SIG_UNBLOCK, &sigset, nullptr);
+        signal(SIGALRM, SIG_DFL);
         if (timeout_s > 0) {
             alarm(static_cast<unsigned int>(timeout_s));
         }
@@ -179,7 +217,11 @@ std::string run_isolated_posix(const std::string& line, int timeout_s) {
         size_t rem = out_str.size();
         while (rem > 0) {
             ssize_t w = write(pipefd[1], ptr, rem);
-            if (w <= 0) break;
+            if (w < 0) {
+                if (errno == EINTR) continue;
+                break;
+            }
+            if (w == 0) break;
             ptr += w;
             rem -= static_cast<size_t>(w);
         }
@@ -190,14 +232,60 @@ std::string run_isolated_posix(const std::string& line, int timeout_s) {
     close(pipefd[1]);
     std::string result;
     char buf[4096];
-    ssize_t n = 0;
-    while ((n = read(pipefd[0], buf, sizeof(buf))) > 0) {
-        result.append(buf, static_cast<size_t>(n));
+    bool timed_out = false;
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(std::max(1, timeout_s) + 1);
+
+    while (true) {
+        int poll_ms = -1;
+        if (timeout_s > 0) {
+            auto rem_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                              deadline - std::chrono::steady_clock::now())
+                              .count();
+            if (rem_ms <= 0) {
+                timed_out = true;
+                break;
+            }
+            poll_ms = static_cast<int>(std::min<int64_t>(rem_ms, 5000));
+        }
+        struct pollfd pfd{};
+        pfd.fd = pipefd[0];
+        pfd.events = POLLIN;
+        int pr = poll(&pfd, 1, poll_ms);
+        if (pr < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (pr == 0) {
+            if (timeout_s > 0 && std::chrono::steady_clock::now() >= deadline) {
+                timed_out = true;
+                break;
+            }
+            continue;
+        }
+        ssize_t n = read(pipefd[0], buf, sizeof(buf));
+        if (n > 0) {
+            result.append(buf, static_cast<size_t>(n));
+        } else if (n == 0) {
+            break;
+        } else if (errno != EINTR) {
+            break;
+        }
     }
     close(pipefd[0]);
+    if (timed_out) {
+        kill(pid, SIGKILL);
+    }
     int status = 0;
-    waitpid(pid, &status, 0);
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+    }
 
+    if (timed_out) {
+        return nlohmann::json({
+            {"schema_version", 2},
+            {"status", "timeout"},
+            {"error_message", "worker child timed out"},
+        }).dump();
+    }
     if (WIFSIGNALED(status)) {
         int sig = WTERMSIG(status);
         if (sig == SIGALRM) {
@@ -211,6 +299,13 @@ std::string run_isolated_posix(const std::string& line, int timeout_s) {
             {"schema_version", 2},
             {"status", "crashed"},
             {"error_message", "worker child killed by signal " + std::to_string(sig)},
+        }).dump();
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        return nlohmann::json({
+            {"schema_version", 2},
+            {"status", "crashed"},
+            {"error_message", "worker child exited abnormally"},
         }).dump();
     }
     if (result.empty()) {
@@ -234,7 +329,13 @@ int sc_main(int argc, char* argv[]) {
 
     if (argc >= 2 && std::string(argv[1]) == "--run-once") {
         std::string line;
-        if (!std::getline(std::cin, line) || line.empty()) {
+        if (!std::getline(std::cin, line)) {
+            return 1;
+        }
+        while (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.empty()) {
             return 1;
         }
         std::cout << execute_single_json(line) << "\n" << std::flush;
@@ -243,9 +344,7 @@ int sc_main(int argc, char* argv[]) {
 
 #ifdef _WIN32
     SetEnvironmentVariableA("SYSTEMC_DISABLE_COPYRIGHT_MESSAGE", "1");
-    wchar_t exe_buf[MAX_PATH];
-    DWORD len = GetModuleFileNameW(nullptr, exe_buf, MAX_PATH);
-    std::wstring self_exe(exe_buf, len > 0 ? len : 0);
+    std::wstring self_exe = get_self_exe_path_win32();
 #endif
 
     nlohmann::json hello = {
@@ -255,6 +354,9 @@ int sc_main(int argc, char* argv[]) {
 
     std::string line;
     while (std::getline(std::cin, line)) {
+        while (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
         if (line.empty()) continue;
 
         bool wrapped = false;
@@ -271,12 +373,20 @@ int sc_main(int argc, char* argv[]) {
                 req_payload = parsed.at("request").dump();
             }
         } catch (const std::exception& ex) {
-            std::string err_out = nlohmann::json({
+            nlohmann::json err_body = {
                 {"schema_version", 2},
                 {"status", "error"},
                 {"error_message", std::string("invalid JSON input: ") + ex.what()},
-            }).dump();
-            std::cout << err_out << "\n" << std::flush;
+            };
+            if (wrapped) {
+                nlohmann::json env = {
+                    {"request_id", request_id},
+                    {"result", std::move(err_body)},
+                };
+                std::cout << env.dump() << "\n" << std::flush;
+            } else {
+                std::cout << err_body.dump() << "\n" << std::flush;
+            }
             continue;
         }
 

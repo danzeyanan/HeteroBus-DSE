@@ -5,8 +5,20 @@ from __future__ import annotations
 import base64
 import html
 import json
+import re
 from pathlib import Path
 from typing import Any
+
+
+def _safe_script_json(payload: Any) -> str:
+    """Serialize JSON safely for inline <script> contexts."""
+    raw = json.dumps(payload, ensure_ascii=False)
+    return (
+        raw.replace("</", "<\\/")
+        .replace("<!--", "<\\!--")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
 
 _CAT_ZH = {
     "basic_compliant": "基础合规场景",
@@ -41,7 +53,7 @@ def _render_media_cards(items: list[dict[str, str]]) -> str:
         f"""
         <figure class="media-panel" data-lightbox-id="{html.escape(item['id'])}">
           <div class="media-frame">
-            <img src="{item['src']}" alt="{html.escape(item['title'])}" loading="lazy">
+            <img src="{html.escape(item['src'], quote=True)}" alt="{html.escape(item['title'])}" loading="lazy">
           </div>
           <figcaption>
             <h3>{html.escape(item['title'])}</h3>
@@ -377,14 +389,14 @@ def build_audit_dashboard_html(
         "__SIM_CARDS_HTML__": sim_cards_html,
         "__DSE_CARDS_HTML__": dse_cards_html,
         "__WAVE_CARDS_HTML__": wave_cards_html,
-        "__NL_TOTAL__": str(nl_total),
+        "__NL_TOTAL__": html.escape(str(nl_total)),
         "__NL_CAT_ROWS__": nl_cat_rows,
         "__NL_REPAIR_HTML__": nl_repair_html,
-        "__DSE_CLIENT_JSON__": json.dumps(dse_client_payload, ensure_ascii=False).replace("</", "<\\/"),
-        "__LIGHTBOX_JSON__": json.dumps(lightbox_items, ensure_ascii=False).replace("</", "<\\/"),
+        "__DSE_CLIENT_JSON__": _safe_script_json(dse_client_payload),
+        "__LIGHTBOX_JSON__": _safe_script_json(lightbox_items),
     }
-    for token, val in replacements.items():
-        html_doc = html_doc.replace(token, val)
+    pattern = re.compile("|".join(re.escape(k) for k in replacements))
+    html_doc = pattern.sub(lambda m: replacements[m.group(0)], html_doc)
 
     out_html.write_text(html_doc, encoding="utf-8")
     return out_html

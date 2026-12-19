@@ -3,7 +3,6 @@
 from .axi_formulas import (
     Axi4Burst,
     analytical_feasibility_upper_bound,
-    clk_period_ps,
     littles_law_min_outstanding,
     slave_zero_contention_latency_ps,
     split_axi4_bursts,
@@ -15,7 +14,6 @@ from .cost_proxy import CostWeights, compute_normalized_cost, load_cost_weights
 __all__ = [
     "Axi4Burst",
     "analytical_feasibility_upper_bound",
-    "clk_period_ps",
     "littles_law_min_outstanding",
     "slave_zero_contention_latency_ps",
     "split_axi4_bursts",

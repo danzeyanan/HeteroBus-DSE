@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -159,6 +160,8 @@ def wilcoxon_ranksum_test(
     samples_b: list[float],
 ) -> tuple[float, float]:
     """One-sided Mann-Whitney U / Wilcoxon rank-sum test (H1: A > B)."""
+    if not samples_a or not samples_b:
+        return float("nan"), 1.0
     res = mannwhitneyu(samples_a, samples_b, alternative="greater")
     return float(res.statistic), float(res.pvalue)
 
@@ -178,12 +181,21 @@ def vargha_delaney_a12(samples_a: list[float], samples_b: list[float]) -> float:
 
 
 def holm_bonferroni_adjust(p_values: dict[str, float]) -> dict[str, float]:
-    """Holm-Bonferroni step-down adjusted p-values across multiple comparisons."""
+    """Holm-Bonferroni step-down adjusted p-values across multiple comparisons.
+
+    Preserves NaN entries instead of clamping them to 0.0.
+    """
     if not p_values:
         return {}
-    ordered = sorted(p_values.items(), key=lambda kv: kv[1])
-    m = len(ordered)
     adjusted: dict[str, float] = {}
+    finite_items: list[tuple[str, float]] = []
+    for name, p in p_values.items():
+        if math.isnan(p):
+            adjusted[name] = float("nan")
+        else:
+            finite_items.append((name, min(1.0, max(0.0, float(p)))))
+    ordered = sorted(finite_items, key=lambda kv: kv[1])
+    m = len(ordered)
     prev = 0.0
     for rank, (name, p) in enumerate(ordered):
         cand = min(1.0, max(prev, p * float(m - rank)))

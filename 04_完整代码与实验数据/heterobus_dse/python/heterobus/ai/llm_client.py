@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +18,19 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 
 _REPLAY_CACHE_LOCK = threading.Lock()
+
+
+def _validate_llm_url(base_url: str) -> str:
+    """Validate LLM endpoint URL to prevent file:// or malformed SSRF schemes."""
+    cleaned = base_url.strip()
+    if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in cleaned):
+        raise ValueError(f"Invalid characters in LLM base_url: {cleaned!r}")
+    parsed = urllib.parse.urlparse(cleaned)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        raise ValueError(
+            f"LLM base_url must use http:// or https:// with a valid host, got: {cleaned!r}"
+        )
+    return cleaned
 
 
 def _parse_retry_after_s(headers: Any) -> float | None:
@@ -84,6 +98,8 @@ class LLMClient:
         reasoning_effort: str | None = None,
     ) -> None:
         self.base_url = (base_url if base_url is not None else os.environ.get("HETEROBUS_LLM_BASE_URL", "")).strip()
+        if self.base_url:
+            self.base_url = _validate_llm_url(self.base_url)
         self.api_key = (api_key if api_key is not None else os.environ.get("HETEROBUS_LLM_API_KEY", "")).strip()
         self.model = (model if model is not None else os.environ.get("HETEROBUS_LLM_MODEL", "")).strip()
         if max_tokens is not None:
@@ -99,6 +115,7 @@ class LLMClient:
         self.reasoning_effort: str | None = raw_effort or None
         self.replay_cache_path = replay_cache_path
         self.session_log_path = session_log_path
+        self._state_lock = threading.Lock()
         self._replay_map: dict[str, ReplayEntry] = {}
 
         # Telemetry ledger (measured from API or verified live replay)
@@ -199,23 +216,27 @@ class LLMClient:
         return cached, reason
 
     def telemetry_summary(self) -> dict[str, Any]:
-        hit_rate = (
-            round(self.total_cached_prompt_tokens / self.total_prompt_tokens, 4)
-            if self.total_prompt_tokens > 0
-            else 0.0
-        )
+        with self._state_lock:
+            calls = self.total_calls
+            p_tok = self.total_prompt_tokens
+            c_tok = self.total_completion_tokens
+            cached_tok = self.total_cached_prompt_tokens
+            reason_tok = self.total_reasoning_tokens
+            lat_ms = self.total_latency_ms
+            models = sorted(set(self.api_models_seen))
+        hit_rate = round(cached_tok / p_tok, 4) if p_tok > 0 else 0.0
         return {
             "mode": self.mode,
             "configured_model": self.model,
-            "api_models_seen": sorted(set(self.api_models_seen)),
-            "total_calls": self.total_calls,
-            "total_prompt_tokens": self.total_prompt_tokens,
-            "total_completion_tokens": self.total_completion_tokens,
-            "total_tokens": self.total_prompt_tokens + self.total_completion_tokens,
-            "total_cached_prompt_tokens": self.total_cached_prompt_tokens,
+            "api_models_seen": models,
+            "total_calls": calls,
+            "total_prompt_tokens": p_tok,
+            "total_completion_tokens": c_tok,
+            "total_tokens": p_tok + c_tok,
+            "total_cached_prompt_tokens": cached_tok,
             "prompt_cache_hit_rate": hit_rate,
-            "total_reasoning_tokens": self.total_reasoning_tokens,
-            "total_latency_ms": round(self.total_latency_ms, 2),
+            "total_reasoning_tokens": reason_tok,
+            "total_latency_ms": round(lat_ms, 2),
         }
 
     @staticmethod
@@ -272,32 +293,34 @@ class LLMClient:
             c_tok = int(entry.usage.get("completion_tokens", 0))
             cached_tok, reason_tok = self._extract_usage_extras(entry.usage)
             lat_ms = float(entry.latency_ms)
-            self.total_calls += 1
-            self.total_prompt_tokens += p_tok
-            self.total_completion_tokens += c_tok
-            self.total_cached_prompt_tokens += cached_tok
-            self.total_reasoning_tokens += reason_tok
-            self.total_latency_ms += lat_ms
-            self.api_models_seen.append(entry.api_model_id)
-            self.call_log.append(
-                {
-                    "key": key,
-                    "mode": "replay",
-                    "api_model_id": entry.api_model_id,
-                    "prompt_tokens": p_tok,
-                    "completion_tokens": c_tok,
-                    "cached_prompt_tokens": cached_tok,
-                    "reasoning_tokens": reason_tok,
-                    "latency_ms": round(lat_ms, 2),
-                }
-            )
+            with self._state_lock:
+                self.total_calls += 1
+                self.total_prompt_tokens += p_tok
+                self.total_completion_tokens += c_tok
+                self.total_cached_prompt_tokens += cached_tok
+                self.total_reasoning_tokens += reason_tok
+                self.total_latency_ms += lat_ms
+                self.api_models_seen.append(entry.api_model_id)
+                self.call_log.append(
+                    {
+                        "key": key,
+                        "mode": "replay",
+                        "api_model_id": entry.api_model_id,
+                        "prompt_tokens": p_tok,
+                        "completion_tokens": c_tok,
+                        "cached_prompt_tokens": cached_tok,
+                        "reasoning_tokens": reason_tok,
+                        "latency_ms": round(lat_ms, 2),
+                    }
+                )
             return dict(entry.raw_response)
 
         # Live API execution
         if not self.base_url or not self.api_key or not self.model:
             raise RuntimeError("Live LLMClient requires base_url, api_key, and model.")
 
-        url = self.base_url.rstrip("/") + "/chat/completions"
+        safe_base = _validate_llm_url(self.base_url)
+        url = safe_base.rstrip("/") + "/chat/completions"
         req_payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
@@ -372,31 +395,14 @@ class LLMClient:
             if lines and lines[-1].strip() == "```":
                 lines = lines[:-1]
             content = "\n".join(lines).strip()
-        parsed = dict(json.loads(content))
+        parsed_raw = json.loads(content)
+        if not isinstance(parsed_raw, dict):
+            raise RuntimeError(f"Expected JSON object from LLM API, got {type(parsed_raw).__name__}")
+        parsed = dict(parsed_raw)
         usage = dict(body.get("usage", {}))
         p_tok = int(usage.get("prompt_tokens", 0))
         c_tok = int(usage.get("completion_tokens", 0))
         cached_tok, reason_tok = self._extract_usage_extras(usage)
-
-        self.total_calls += 1
-        self.total_prompt_tokens += p_tok
-        self.total_completion_tokens += c_tok
-        self.total_cached_prompt_tokens += cached_tok
-        self.total_reasoning_tokens += reason_tok
-        self.total_latency_ms += lat_ms
-        self.api_models_seen.append(api_model_id)
-        self.call_log.append(
-            {
-                "key": key,
-                "mode": "live",
-                "api_model_id": api_model_id,
-                "prompt_tokens": p_tok,
-                "completion_tokens": c_tok,
-                "cached_prompt_tokens": cached_tok,
-                "reasoning_tokens": reason_tok,
-                "latency_ms": round(lat_ms, 2),
-            }
-        )
 
         entry = ReplayEntry(
             source="live",
@@ -407,20 +413,40 @@ class LLMClient:
             usage=usage,
             latency_ms=round(lat_ms, 2),
         )
-        self._append_session_log(
-            {
-                "key": key,
-                "request_sha256": full_hash,
-                "api_model_id": api_model_id,
-                "recorded_at": entry.recorded_at,
-                "system_prompt": log_system_prompt,
-                "user_prompt": log_user_prompt,
-                "messages": messages,
-                "raw_response": parsed,
-                "usage": usage,
-                "latency_ms": round(lat_ms, 2),
-            }
-        )
+        with self._state_lock:
+            self.total_calls += 1
+            self.total_prompt_tokens += p_tok
+            self.total_completion_tokens += c_tok
+            self.total_cached_prompt_tokens += cached_tok
+            self.total_reasoning_tokens += reason_tok
+            self.total_latency_ms += lat_ms
+            self.api_models_seen.append(api_model_id)
+            self.call_log.append(
+                {
+                    "key": key,
+                    "mode": "live",
+                    "api_model_id": api_model_id,
+                    "prompt_tokens": p_tok,
+                    "completion_tokens": c_tok,
+                    "cached_prompt_tokens": cached_tok,
+                    "reasoning_tokens": reason_tok,
+                    "latency_ms": round(lat_ms, 2),
+                }
+            )
+            self._append_session_log(
+                {
+                    "key": key,
+                    "request_sha256": full_hash,
+                    "api_model_id": api_model_id,
+                    "recorded_at": entry.recorded_at,
+                    "system_prompt": log_system_prompt,
+                    "user_prompt": log_user_prompt,
+                    "messages": messages,
+                    "raw_response": parsed,
+                    "usage": usage,
+                    "latency_ms": round(lat_ms, 2),
+                }
+            )
 
         if self.replay_cache_path is not None:
             with _REPLAY_CACHE_LOCK:

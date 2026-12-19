@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -191,26 +192,36 @@ def _run_workload_campaign(
                     api_models_seen.add(str(m))
                     algo_models.append(str(m))
 
-        ckpt_file.write_text(
-            json.dumps(
-                {
-                    "wall_times_s": wall_times_s[algo],
-                    "sim_times_s": sim_times_s[algo],
-                    "llm_calls": llm_calls[algo],
-                    "llm_tokens": llm_tokens[algo],
-                    "llm_prompt_tokens": llm_prompt_tokens[algo],
-                    "llm_cached_tokens": llm_cached_tokens[algo],
-                    "llm_reasoning_tokens": llm_reasoning_tokens[algo],
-                    "llm_lat_ms": llm_lat_ms[algo],
-                    "api_models_seen": sorted(set(algo_models)),
-                    "manifests": algo_mans,
-                    "replay": algo_rep,
-                    "records": [[r.to_summary_dict() for r in recs] for recs in raw_records[algo]],
-                },
-                ensure_ascii=False,
-            ),
-            encoding="utf-8",
+        tmp_ckpt: Path | None = None
+        ckpt_payload = json.dumps(
+            {
+                "wall_times_s": wall_times_s[algo],
+                "sim_times_s": sim_times_s[algo],
+                "llm_calls": llm_calls[algo],
+                "llm_tokens": llm_tokens[algo],
+                "llm_prompt_tokens": llm_prompt_tokens[algo],
+                "llm_cached_tokens": llm_cached_tokens[algo],
+                "llm_reasoning_tokens": llm_reasoning_tokens[algo],
+                "llm_lat_ms": llm_lat_ms[algo],
+                "api_models_seen": sorted(set(algo_models)),
+                "manifests": algo_mans,
+                "replay": algo_rep,
+                "records": [[r.to_summary_dict() for r in recs] for recs in raw_records[algo]],
+            },
+            ensure_ascii=False,
         )
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=ckpt_dir, prefix=f".{ckpt_file.name}.", suffix=".tmp", delete=False
+            ) as tmp:
+                tmp_ckpt = Path(tmp.name)
+                tmp.write(ckpt_payload)
+                tmp.flush()
+            os.replace(tmp_ckpt, ckpt_file)
+            tmp_ckpt = None
+        finally:
+            if tmp_ckpt is not None and tmp_ckpt.exists():
+                tmp_ckpt.unlink(missing_ok=True)
         print(
             f"[Dual-DSE] {workload_slug} {algo}: {len(seeds)} seeds done in {time.perf_counter() - algo_t0:.1f}s",
             flush=True,
@@ -296,6 +307,10 @@ def main() -> None:
     parser.add_argument("--replay", action="store_true", help="Replay previously recorded live LLM cache only.")
     parser.add_argument("--algos", nargs="+", default=None, help="Optional subset of algorithms to execute and checkpoint.")
     args = parser.parse_args()
+    if args.budget < 1:
+        raise ValueError(f"--budget must be >= 1, got {args.budget}")
+    if not args.seeds:
+        raise ValueError("--seeds must be non-empty")
 
     root = Path(__file__).resolve().parents[1]
     worker_path = find_worker_binary(root)

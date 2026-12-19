@@ -1,4 +1,3 @@
-#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -16,7 +15,12 @@ int sc_main(int argc, char* argv[]) {
         if (argc >= 2) {
             std::ifstream ifs(argv[1]);
             if (!ifs) {
-                std::cerr << "Cannot open input file: " << argv[1] << "\n";
+                nlohmann::json err = {
+                    {"schema_version", 2},
+                    {"status", "error"},
+                    {"error_message", std::string("Cannot open input file: ") + argv[1]},
+                };
+                std::cout << err.dump() << "\n";
                 return 1;
             }
             std::ostringstream ss;
@@ -34,7 +38,11 @@ int sc_main(int argc, char* argv[]) {
         std::cout << res.dump() << "\n";
         return 0;
     } catch (const std::exception& ex) {
-        nlohmann::json err = {{"status", "error"}, {"error_message", ex.what()}};
+        nlohmann::json err = {
+            {"schema_version", 2},
+            {"status", "error"},
+            {"error_message", ex.what()},
+        };
         std::cout << err.dump() << "\n";
         return 1;
     }
