@@ -6,6 +6,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <io.h>
 #else
 #include <poll.h>
 #include <signal.h>
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <cstdio>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -29,6 +31,29 @@
 #include "heterobus/engine/sc_simulation_runner.hpp"
 
 namespace {
+
+void write_all_fd(int fd, const std::string& data) {
+    const char* ptr = data.data();
+    size_t rem = data.size();
+    while (rem > 0) {
+#ifdef _WIN32
+        const unsigned int chunk = static_cast<unsigned int>(std::min<size_t>(rem, 65536));
+        int w = _write(fd, ptr, chunk);
+        if (w <= 0) break;
+        ptr += w;
+        rem -= static_cast<size_t>(w);
+#else
+        ssize_t w = write(fd, ptr, rem);
+        if (w < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (w == 0) break;
+        ptr += w;
+        rem -= static_cast<size_t>(w);
+#endif
+    }
+}
 
 nlohmann::json execute_request_json(const nlohmann::json& j) {
     try {
@@ -386,7 +411,36 @@ int sc_main(int argc, char* argv[]) {
         if (line.empty()) {
             return 1;
         }
-        std::cout << execute_single_json(line) << "\n" << std::flush;
+        std::cout.flush();
+        std::fflush(stdout);
+        std::streambuf* orig_cout_buf = std::cout.rdbuf();
+#ifdef _WIN32
+        int out_fd = _dup(_fileno(stdout));
+        if (out_fd >= 0) {
+            _dup2(_fileno(stderr), _fileno(stdout));
+            std::cout.rdbuf(std::cerr.rdbuf());
+        }
+#else
+        int out_fd = dup(STDOUT_FILENO);
+        if (out_fd >= 0) {
+            dup2(STDERR_FILENO, STDOUT_FILENO);
+            std::cout.rdbuf(std::cerr.rdbuf());
+        }
+#endif
+        std::string out_line = execute_single_json(line) + "\n";
+        std::cout.flush();
+        std::fflush(stdout);
+        if (out_fd >= 0) {
+            write_all_fd(out_fd, out_line);
+#ifdef _WIN32
+            _close(out_fd);
+#else
+            close(out_fd);
+#endif
+        } else {
+            std::cout.rdbuf(orig_cout_buf);
+            std::cout << out_line << std::flush;
+        }
         return 0;
     }
 

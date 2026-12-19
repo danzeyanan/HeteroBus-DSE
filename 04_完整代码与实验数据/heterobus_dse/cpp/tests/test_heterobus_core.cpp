@@ -7,13 +7,16 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <io.h>
 #else
 #include <cerrno>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -34,6 +37,29 @@
 using namespace heterobus;
 
 namespace {
+
+void write_all_fd(int fd, const std::string& data) {
+    const char* ptr = data.data();
+    size_t rem = data.size();
+    while (rem > 0) {
+#ifdef _WIN32
+        const unsigned int chunk = static_cast<unsigned int>(std::min<size_t>(rem, 65536));
+        int w = _write(fd, ptr, chunk);
+        if (w <= 0) break;
+        ptr += w;
+        rem -= static_cast<size_t>(w);
+#else
+        ssize_t w = write(fd, ptr, rem);
+        if (w < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (w == 0) break;
+        ptr += w;
+        rem -= static_cast<size_t>(w);
+#endif
+    }
+}
 
 // Helper: execute a SystemC simulation inside an isolated child process
 // (POSIX fork / Win32 CreateProcess) so multiple SystemC GTest cases never collide on sc_simcontext.
@@ -1087,9 +1113,38 @@ int sc_main(int argc, char* argv[]) {
         if (!std::getline(std::cin, line) || line.empty()) {
             return 1;
         }
+        std::cout.flush();
+        std::fflush(stdout);
+        std::streambuf* orig_cout_buf = std::cout.rdbuf();
+#ifdef _WIN32
+        int out_fd = _dup(_fileno(stdout));
+        if (out_fd >= 0) {
+            _dup2(_fileno(stderr), _fileno(stdout));
+            std::cout.rdbuf(std::cerr.rdbuf());
+        }
+#else
+        int out_fd = dup(STDOUT_FILENO);
+        if (out_fd >= 0) {
+            dup2(STDERR_FILENO, STDOUT_FILENO);
+            std::cout.rdbuf(std::cerr.rdbuf());
+        }
+#endif
         auto req = heterobus::parse_simulation_request(nlohmann::json::parse(line));
         auto res = heterobus::run_systemc_simulation(req);
-        std::cout << res.dump() << "\n" << std::flush;
+        std::string out_line = res.dump() + "\n";
+        std::cout.flush();
+        std::fflush(stdout);
+        if (out_fd >= 0) {
+            write_all_fd(out_fd, out_line);
+#ifdef _WIN32
+            _close(out_fd);
+#else
+            close(out_fd);
+#endif
+        } else {
+            std::cout.rdbuf(orig_cout_buf);
+            std::cout << out_line << std::flush;
+        }
         return 0;
     }
     ::testing::InitGoogleTest(&argc, argv);
