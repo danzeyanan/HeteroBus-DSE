@@ -5,6 +5,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "heterobus/config/spec_types.hpp"
+
 namespace heterobus {
 
 void PerfettoExporter::record(TraceEvent ev) {
@@ -13,7 +15,7 @@ void PerfettoExporter::record(TraceEvent ev) {
 
 void PerfettoExporter::write_json(const std::string& path) const {
     if (path.empty()) return;
-    std::ofstream ofs(path);
+    std::ofstream ofs(utf8_to_path(path));
     if (!ofs.is_open()) {
         throw std::runtime_error("Failed to open trace JSON output path: " + path);
     }

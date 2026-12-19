@@ -1,11 +1,22 @@
 #include "heterobus/config/spec_types.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <limits>
 #include <stdexcept>
 #include <unordered_set>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 namespace heterobus {
 
@@ -18,13 +29,17 @@ void validate_output_path(const std::string& path, const std::string& required_e
             throw std::invalid_argument(std::string(label) + " contains invalid control characters");
         }
     }
-    std::filesystem::path p(path);
+    std::filesystem::path p = utf8_to_path(path);
     for (const auto& part : p) {
         if (part == "..") {
             throw std::invalid_argument(std::string(label) + " must not contain '..' traversal segments");
         }
     }
-    if (p.extension().string() != required_ext) {
+    std::string ext = p.extension().u8string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    if (ext != required_ext) {
         throw std::invalid_argument(std::string(label) + " must end with " + required_ext);
     }
     std::error_code ec;
@@ -46,6 +61,41 @@ void require_finite_non_negative(double val, const char* label) {
 }
 
 }  // namespace
+
+bool is_ascii_string(const std::string& s) {
+    for (unsigned char ch : s) {
+        if (ch >= 0x80) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::filesystem::path utf8_to_path(const std::string& utf8_path) {
+    if (utf8_path.empty()) {
+        return {};
+    }
+#ifdef _WIN32
+    if (utf8_path.size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
+        throw std::invalid_argument("UTF-8 path exceeds Win32 MultiByteToWideChar limit");
+    }
+    int src_len = static_cast<int>(utf8_path.size());
+    int wlen = MultiByteToWideChar(
+        CP_UTF8, MB_ERR_INVALID_CHARS, utf8_path.data(), src_len, nullptr, 0);
+    if (wlen <= 0) {
+        throw std::invalid_argument("Invalid UTF-8 sequence in path: " + utf8_path);
+    }
+    std::wstring wstr(static_cast<size_t>(wlen), L'\0');
+    int written = MultiByteToWideChar(
+        CP_UTF8, MB_ERR_INVALID_CHARS, utf8_path.data(), src_len, wstr.data(), wlen);
+    if (written <= 0) {
+        throw std::invalid_argument("Failed to convert UTF-8 path to UTF-16: " + utf8_path);
+    }
+    return std::filesystem::path(std::move(wstr));
+#else
+    return std::filesystem::path(utf8_path);
+#endif
+}
 
 std::vector<Axi4BurstChunk> split_axi4_bursts(
     uint64_t base_addr,

@@ -7,14 +7,19 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <io.h>
 #else
 #include <cerrno>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -32,6 +37,29 @@
 using namespace heterobus;
 
 namespace {
+
+void write_all_fd(int fd, const std::string& data) {
+    const char* ptr = data.data();
+    size_t rem = data.size();
+    while (rem > 0) {
+#ifdef _WIN32
+        const unsigned int chunk = static_cast<unsigned int>(std::min<size_t>(rem, 65536));
+        int w = _write(fd, ptr, chunk);
+        if (w <= 0) break;
+        ptr += w;
+        rem -= static_cast<size_t>(w);
+#else
+        ssize_t w = write(fd, ptr, rem);
+        if (w < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (w == 0) break;
+        ptr += w;
+        rem -= static_cast<size_t>(w);
+#endif
+    }
+}
 
 // Helper: execute a SystemC simulation inside an isolated child process
 // (POSIX fork / Win32 CreateProcess) so multiple SystemC GTest cases never collide on sc_simcontext.
@@ -79,7 +107,7 @@ nlohmann::json run_sim_forked(const SimulationRequest& req) {
         nullptr,
         nullptr,
         TRUE,
-        0,
+        CREATE_NO_WINDOW,
         nullptr,
         nullptr,
         &si,
@@ -1017,15 +1045,106 @@ TEST(DeadlockNoLeakTest, InflightPayloadsCleanedUpUnderSanitizer) {
     EXPECT_EQ(res.at("status"), "deadlock");
 }
 
+TEST(Utf8ChineseOutputPathTest, WritesTraceJsonAndVcdUnderChinesePath) {
+    struct TempDirGuard {
+        std::filesystem::path dir;
+        ~TempDirGuard() {
+            std::error_code ec;
+            std::filesystem::remove_all(dir, ec);
+        }
+    };
+
+#ifdef _WIN32
+    const unsigned long pid = static_cast<unsigned long>(GetCurrentProcessId());
+#else
+    const unsigned long pid = static_cast<unsigned long>(getpid());
+#endif
+    const std::string dir_name = "heterobus_\xE4\xB8\xAD\xE6\x96\x87\xE6\xB5\x8B\xE8\xAF\x95_" + std::to_string(pid);
+    TempDirGuard guard{std::filesystem::temp_directory_path() / utf8_to_path(dir_name)};
+    std::filesystem::create_directories(guard.dir);
+
+    const std::filesystem::path trace_p = guard.dir / utf8_to_path("\xE8\xBD\xA8\xE8\xBF\xB9_\xE6\xB5\x8B\xE8\xAF\x95.json");
+    const std::filesystem::path vcd_p = guard.dir / utf8_to_path("\xE6\xB3\xA2\xE5\xBD\xA2_\xE6\xB5\x8B\xE8\xAF\x95.vcd");
+
+    SimulationRequest req;
+    req.architecture.topology = "shared_bus";
+    req.architecture.tlm_mode = "TLM_AT";
+    req.architecture.bus_width_bits = 128;
+    req.architecture.bus_freq_mhz = 1000.0;
+    MasterSpec m;
+    m.id = "CPU";
+    m.kind = "CPU";
+    req.architecture.masters = {m};
+    SlaveSpec sram;
+    sram.id = "SRAM";
+    sram.kind = "SimpleSRAM";
+    sram.base_addr = 0;
+    sram.size_bytes = 65536;
+    req.architecture.slaves = {sram};
+    req.workload.name = "utf8_cn_path";
+    req.workload.tasks = {
+        {"t0", "CPU", "SRAM", "READ", 0, 256, 0.0, 4, {}, "normal"},
+    };
+    req.options.trace_json_path = trace_p.u8string();
+    req.options.vcd_path = vcd_p.u8string();
+
+    auto res = run_sim_forked(req);
+    ASSERT_EQ(res.at("status"), "ok") << res.dump();
+    ASSERT_TRUE(std::filesystem::exists(trace_p));
+    ASSERT_TRUE(std::filesystem::exists(vcd_p));
+
+    std::ifstream trace_ifs(trace_p);
+    ASSERT_TRUE(trace_ifs.is_open());
+    nlohmann::json trace_json = nlohmann::json::parse(trace_ifs);
+    ASSERT_TRUE(trace_json.contains("traceEvents"));
+    EXPECT_FALSE(trace_json.at("traceEvents").empty());
+
+    std::ifstream vcd_ifs(vcd_p);
+    ASSERT_TRUE(vcd_ifs.is_open());
+    std::string vcd_text(
+        (std::istreambuf_iterator<char>(vcd_ifs)), std::istreambuf_iterator<char>());
+    EXPECT_NE(vcd_text.find("$enddefinitions"), std::string::npos);
+    EXPECT_NE(vcd_text.find("active_master"), std::string::npos);
+}
+
 int sc_main(int argc, char* argv[]) {
     if (argc >= 2 && std::string(argv[1]) == "--sim-worker") {
         std::string line;
         if (!std::getline(std::cin, line) || line.empty()) {
             return 1;
         }
+        std::cout.flush();
+        std::fflush(stdout);
+        std::streambuf* orig_cout_buf = std::cout.rdbuf();
+#ifdef _WIN32
+        int out_fd = _dup(_fileno(stdout));
+        if (out_fd >= 0) {
+            _dup2(_fileno(stderr), _fileno(stdout));
+            std::cout.rdbuf(std::cerr.rdbuf());
+        }
+#else
+        int out_fd = dup(STDOUT_FILENO);
+        if (out_fd >= 0) {
+            dup2(STDERR_FILENO, STDOUT_FILENO);
+            std::cout.rdbuf(std::cerr.rdbuf());
+        }
+#endif
         auto req = heterobus::parse_simulation_request(nlohmann::json::parse(line));
         auto res = heterobus::run_systemc_simulation(req);
-        std::cout << res.dump() << "\n" << std::flush;
+        std::string out_line = res.dump() + "\n";
+        std::cout.flush();
+        std::fflush(stdout);
+        if (out_fd >= 0) {
+            write_all_fd(out_fd, out_line);
+#ifdef _WIN32
+            _close(out_fd);
+#else
+            close(out_fd);
+#endif
+        } else {
+            std::cout.rdbuf(orig_cout_buf);
+            std::cout << out_line << std::flush;
+        }
         return 0;
     }
     ::testing::InitGoogleTest(&argc, argv);

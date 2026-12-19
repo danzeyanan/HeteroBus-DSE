@@ -36,3 +36,13 @@ python3 04_完整代码与实验数据/heterobus_dse/tools/check_claims.py
 ```
 
 详细编译与参数复现步骤见 [`04_完整代码与实验数据/heterobus_dse/README.md`](04_完整代码与实验数据/heterobus_dse/README.md)。
+
+### Windows 原生开箱使用（PowerShell）
+
+```powershell
+cd 04_完整代码与实验数据\heterobus_dse
+.\scripts\setup_windows.ps1            # 复用已有 bin\*.exe，或自动经 MSVC 短路径 C:\hb_build 编译，并建 .venv 装 CPU 依赖
+.\scripts\run_acceptance_audit.ps1     # 一键运行 GTest / Ruff / Mypy / Pytest / 双门禁 / doctor
+```
+
+说明：Win32 后端默认启用 Job Object（`KILL_ON_JOB_CLOSE`）、`CREATE_NO_WINDOW` 防弹窗与 UTF-8 编码/中文路径读写支持。

@@ -1,13 +1,26 @@
 #include "heterobus/engine/sc_simulation_runner.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <cctype>
 #include <chrono>
+#include <filesystem>
 #include <memory>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 #include <systemc>
 
@@ -37,6 +50,100 @@ std::string join_strings(const std::vector<std::string>& items, const std::strin
     }
     return out;
 }
+
+std::string strip_vcd_extension(const std::string& path) {
+    if (path.size() > 4) {
+        std::string tail = path.substr(path.size() - 4);
+        std::transform(tail.begin(), tail.end(), tail.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        if (tail == ".vcd") {
+            return path.substr(0, path.size() - 4);
+        }
+    }
+    return path;
+}
+
+#ifdef _WIN32
+bool wstring_to_ascii_if_pure(const std::wstring& ws, std::string& out) {
+    std::string tmp;
+    tmp.reserve(ws.size());
+    for (wchar_t ch : ws) {
+        if (ch == L'\0' || ch >= 0x80) {
+            return false;
+        }
+        tmp.push_back(static_cast<char>(ch));
+    }
+    out = std::move(tmp);
+    return true;
+}
+
+bool try_short_path_ascii_win32(const std::wstring& ws, std::string& out) {
+    DWORD needed = GetShortPathNameW(ws.c_str(), nullptr, 0);
+    if (needed == 0) {
+        return false;
+    }
+    std::wstring buf(static_cast<size_t>(needed), L'\0');
+    DWORD len = GetShortPathNameW(ws.c_str(), buf.data(), needed);
+    if (len == 0 || len >= needed) {
+        return false;
+    }
+    buf.resize(static_cast<size_t>(len));
+    return wstring_to_ascii_if_pure(buf, out);
+}
+
+std::string make_ascii_vcd_staging_base_win32(const std::filesystem::path& target_path) {
+    static std::atomic<uint64_t> seq{0};
+    const std::string stem =
+        "hb_vcd_" + std::to_string(GetCurrentProcessId()) + "_" + std::to_string(++seq);
+
+    // 1. Prefer system temp directory if pure ASCII or convertible to 8.3 short path.
+    std::vector<wchar_t> tmp_buf(MAX_PATH + 1, L'\0');
+    DWORD tmp_len = GetTempPathW(static_cast<DWORD>(tmp_buf.size()), tmp_buf.data());
+    if (tmp_len >= tmp_buf.size()) {
+        tmp_buf.resize(static_cast<size_t>(tmp_len) + 1, L'\0');
+        tmp_len = GetTempPathW(static_cast<DWORD>(tmp_buf.size()), tmp_buf.data());
+    }
+    if (tmp_len > 0 && tmp_len < tmp_buf.size()) {
+        std::wstring tmp_ws(tmp_buf.data(), tmp_len);
+        std::string tmp_ascii;
+        if (wstring_to_ascii_if_pure(tmp_ws, tmp_ascii) ||
+            try_short_path_ascii_win32(tmp_ws, tmp_ascii)) {
+            if (!tmp_ascii.empty() && tmp_ascii.back() != '\\' && tmp_ascii.back() != '/') {
+                tmp_ascii.push_back('\\');
+            }
+            return tmp_ascii + stem;
+        }
+    }
+
+    // 2. Fallback to target parent directory 8.3 short path.
+    if (!target_path.parent_path().empty()) {
+        std::string parent_ascii;
+        if (try_short_path_ascii_win32(target_path.parent_path().wstring(), parent_ascii)) {
+            if (!parent_ascii.empty() && parent_ascii.back() != '\\' && parent_ascii.back() != '/') {
+                parent_ascii.push_back('\\');
+            }
+            return parent_ascii + stem;
+        }
+    }
+
+    // 3. Final fallback: relative filename in current working directory.
+    return stem;
+}
+
+struct VcdStagingGuard {
+    std::filesystem::path staging_vcd_path;
+    std::filesystem::path target_vcd_path;
+    bool active = false;
+
+    ~VcdStagingGuard() {
+        if (active) {
+            std::error_code ec;
+            std::filesystem::remove(staging_vcd_path, ec);
+        }
+    }
+};
+#endif
 
 }  // namespace
 
@@ -321,7 +428,11 @@ nlohmann::json run_systemc_simulation(const SimulationRequest& req) {
         }
     }
 
-    // Optional SystemC VCD trace (RAII guarded against exceptions inside sc_start)
+    // Optional SystemC VCD trace (RAII guarded against exceptions inside sc_start).
+    // Declared before vcd so sc_close_vcd_trace_file runs before staging cleanup.
+#ifdef _WIN32
+    VcdStagingGuard vcd_staging;
+#endif
     auto vcd_deleter = [](sc_core::sc_trace_file* tf) {
         if (tf != nullptr) {
             sc_core::sc_close_vcd_trace_file(tf);
@@ -329,13 +440,34 @@ nlohmann::json run_systemc_simulation(const SimulationRequest& req) {
     };
     std::unique_ptr<sc_core::sc_trace_file, decltype(vcd_deleter)> vcd(nullptr, vcd_deleter);
     if (!req.options.vcd_path.empty()) {
-        std::string vcd_base = req.options.vcd_path;
-        if (vcd_base.size() > 4 && vcd_base.substr(vcd_base.size() - 4) == ".vcd") {
-            vcd_base = vcd_base.substr(0, vcd_base.size() - 4);
+#ifdef _WIN32
+        if (!is_ascii_string(req.options.vcd_path)) {
+            std::filesystem::path target = utf8_to_path(req.options.vcd_path);
+            if (!target.parent_path().empty()) {
+                std::error_code ec;
+                if (!std::filesystem::exists(target.parent_path(), ec)) {
+                    throw std::runtime_error(
+                        "VCD parent directory does not exist: " + req.options.vcd_path);
+                }
+            }
+            std::string staging_base = make_ascii_vcd_staging_base_win32(target);
+            vcd_staging.staging_vcd_path = std::filesystem::path(staging_base + ".vcd");
+            vcd_staging.target_vcd_path = std::move(target);
+            vcd_staging.active = true;
+            vcd.reset(sc_core::sc_create_vcd_trace_file(staging_base.c_str()));
+        } else {
+            std::string vcd_base = strip_vcd_extension(req.options.vcd_path);
+            vcd.reset(sc_core::sc_create_vcd_trace_file(vcd_base.c_str()));
         }
+#else
+        std::string vcd_base = strip_vcd_extension(req.options.vcd_path);
         vcd.reset(sc_core::sc_create_vcd_trace_file(vcd_base.c_str()));
+#endif
+        if (!vcd) {
+            throw std::runtime_error("Failed to create VCD trace file: " + req.options.vcd_path);
+        }
         InterconnectSC* traced_bus = backbone_bus ? backbone_bus.get() : local_bus.get();
-        if (vcd && traced_bus != nullptr) {
+        if (traced_bus != nullptr) {
             vcd->set_time_unit(1, sc_core::SC_PS);
             sc_core::sc_trace(vcd.get(), traced_bus->active_master_sig, "bus.active_master");
             sc_core::sc_trace(vcd.get(), traced_bus->pending_reqs_sig, "bus.pending_reqs");
@@ -344,6 +476,17 @@ nlohmann::json run_systemc_simulation(const SimulationRequest& req) {
 
     sc_core::sc_start();
     vcd.reset();
+#ifdef _WIN32
+    if (vcd_staging.active) {
+        if (!MoveFileExW(
+                vcd_staging.staging_vcd_path.c_str(),
+                vcd_staging.target_vcd_path.c_str(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) {
+            throw std::runtime_error("Failed to write VCD output path: " + req.options.vcd_path);
+        }
+        vcd_staging.active = false;
+    }
+#endif
     if (trace_ptr != nullptr) {
         trace_exporter.write_json(req.options.trace_json_path);
     }

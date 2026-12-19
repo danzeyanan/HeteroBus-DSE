@@ -29,3 +29,16 @@ python3 tools/forbid_fabrication.py
 python3 tools/check_claims.py
 python3 -O tools/check_claims.py
 ```
+
+## Windows 原生环境与一键验收（PowerShell）
+
+```powershell
+# 自动创建 .venv 安装 CPU 依赖；若已有 bin\*.exe 则直接复用，否则经 MSVC + 短路径 C:\hb_build 编译
+.\scripts\setup_windows.ps1
+
+# 如需强制从源码重编 C++ 内核
+.\scripts\setup_windows.ps1 -ForceBuild -BuildDir C:\hb_build
+
+# 一键运行 GTest / Ruff / Mypy / Pytest / 防造假与溯源门禁 / doctor
+.\scripts\run_acceptance_audit.ps1
+```

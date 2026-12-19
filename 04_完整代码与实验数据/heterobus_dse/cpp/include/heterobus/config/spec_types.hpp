@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -155,6 +156,9 @@ std::vector<Axi4BurstChunk> split_axi4_bursts(
     uint64_t total_bytes,
     uint64_t beat_bytes,
     uint64_t max_burst_beats);
+
+bool is_ascii_string(const std::string& s);
+std::filesystem::path utf8_to_path(const std::string& utf8_path);
 
 SimulationRequest parse_simulation_request(const nlohmann::json& j);
 nlohmann::json serialize_simulation_request(const SimulationRequest& req);
