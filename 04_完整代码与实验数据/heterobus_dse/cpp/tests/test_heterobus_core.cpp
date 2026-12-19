@@ -1077,7 +1077,8 @@ TEST(Utf8ChineseOutputPathTest, WritesTraceJsonAndVcdUnderChinesePath) {
     ASSERT_TRUE(vcd_ifs.is_open());
     std::string vcd_text(
         (std::istreambuf_iterator<char>(vcd_ifs)), std::istreambuf_iterator<char>());
-    EXPECT_NE(vcd_text.find("bus.active_master"), std::string::npos);
+    EXPECT_NE(vcd_text.find("$enddefinitions"), std::string::npos);
+    EXPECT_NE(vcd_text.find("active_master"), std::string::npos);
 }
 
 int sc_main(int argc, char* argv[]) {

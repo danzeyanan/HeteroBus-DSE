@@ -1329,7 +1329,9 @@ def test_utf8_chinese_trace_and_vcd_paths(tmp_path: Path) -> None:
     trace_data = json.loads(trace_path.read_text(encoding="utf-8"))
     assert trace_data.get("traceEvents")
     assert vcd_path.is_file()
-    assert "bus.active_master" in vcd_path.read_text(encoding="utf-8")
+    vcd_text = vcd_path.read_text(encoding="utf-8")
+    assert "$enddefinitions" in vcd_text
+    assert "active_master" in vcd_text
 
 
 def test_worker_popen_uses_utf8_and_no_window_on_win32(monkeypatch: pytest.MonkeyPatch) -> None:
