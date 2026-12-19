@@ -73,7 +73,7 @@ public:
             int best = -1;
             int best_dist = std::numeric_limits<int>::max();
             for (size_t i = 0; i < candidates.size(); ++i) {
-                int mid = candidates[i].master_idx % n;
+                int mid = ((candidates[i].master_idx % n) + n) % n;
                 if (credits_[mid] <= 0) continue;
                 int dist = (mid - ptr_ + n) % n;
                 if (dist < best_dist) {
@@ -92,7 +92,7 @@ public:
             chosen = find_eligible();
         }
         if (chosen >= 0) {
-            int mid = candidates[chosen].master_idx % n;
+            int mid = ((candidates[chosen].master_idx % n) + n) % n;
             credits_[mid]--;
             if (credits_[mid] <= 0) {
                 ptr_ = (mid + 1) % n;
@@ -126,35 +126,62 @@ public:
     int select(const std::vector<ArbRequest>& candidates, uint64_t, uint64_t) override {
         if (candidates.empty()) return -1;
         int n = static_cast<int>(weights_.size());
-        // Keep adding quantum rounds until at least one candidate has sufficient deficit
-        for (int guard = 0; guard < 256; ++guard) {
-            int best = -1;
-            int best_dist = std::numeric_limits<int>::max();
-            for (size_t i = 0; i < candidates.size(); ++i) {
-                int mid = candidates[i].master_idx % n;
-                if (deficit_[mid] >= static_cast<int64_t>(candidates[i].bytes)) {
-                    int dist = (mid - ptr_ + n) % n;
-                    if (dist < best_dist) {
-                        best_dist = dist;
-                        best = static_cast<int>(i);
-                    }
+
+        // Reset deficits for masters with no queued request to prevent idle credit hoarding.
+        std::vector<bool> active(n, false);
+        for (const auto& c : candidates) {
+            int mid = ((c.master_idx % n) + n) % n;
+            active[mid] = true;
+        }
+        for (int i = 0; i < n; ++i) {
+            if (!active[i]) {
+                deficit_[i] = 0;
+            }
+        }
+
+        // Exact O(1) rounds calculation so large bursts with small quantum never stall.
+        int64_t min_rounds = std::numeric_limits<int64_t>::max();
+        for (const auto& c : candidates) {
+            int mid = ((c.master_idx % n) + n) % n;
+            int64_t bytes = static_cast<int64_t>(
+                std::min<uint64_t>(c.bytes, static_cast<uint64_t>(std::numeric_limits<int64_t>::max() / 2)));
+            int64_t q = std::max<int64_t>(1, static_cast<int64_t>(quantum_bytes_) * weights_[mid]);
+            int64_t need = bytes - deficit_[mid];
+            int64_t rounds = (need <= 0) ? 0 : ((need + q - 1) / q);
+            if (rounds < min_rounds) {
+                min_rounds = rounds;
+            }
+        }
+        if (min_rounds > 0) {
+            for (int i = 0; i < n; ++i) {
+                if (active[i]) {
+                    int64_t q = std::max<int64_t>(1, static_cast<int64_t>(quantum_bytes_) * weights_[i]);
+                    deficit_[i] += min_rounds * q;
                 }
             }
-            if (best >= 0) {
-                int mid = candidates[best].master_idx % n;
-                deficit_[mid] -= static_cast<int64_t>(candidates[best].bytes);
-                ptr_ = (mid + 1) % n;
-                return best;
-            }
-            // Refill deficits for masters with active candidates
-            std::vector<bool> seen(n, false);
-            for (const auto& c : candidates) {
-                int mid = c.master_idx % n;
-                if (!seen[mid]) {
-                    deficit_[mid] += static_cast<int64_t>(quantum_bytes_) * weights_[mid];
-                    seen[mid] = true;
+        }
+
+        int best = -1;
+        int best_dist = std::numeric_limits<int>::max();
+        for (size_t i = 0; i < candidates.size(); ++i) {
+            int mid = ((candidates[i].master_idx % n) + n) % n;
+            int64_t bytes = static_cast<int64_t>(
+                std::min<uint64_t>(candidates[i].bytes, static_cast<uint64_t>(std::numeric_limits<int64_t>::max() / 2)));
+            if (deficit_[mid] >= bytes) {
+                int dist = (mid - ptr_ + n) % n;
+                if (dist < best_dist) {
+                    best_dist = dist;
+                    best = static_cast<int>(i);
                 }
             }
+        }
+        if (best >= 0) {
+            int mid = ((candidates[best].master_idx % n) + n) % n;
+            int64_t bytes = static_cast<int64_t>(
+                std::min<uint64_t>(candidates[best].bytes, static_cast<uint64_t>(std::numeric_limits<int64_t>::max() / 2)));
+            deficit_[mid] -= bytes;
+            ptr_ = (mid + 1) % n;
+            return best;
         }
         return 0;
     }
@@ -204,17 +231,18 @@ public:
 
     uint64_t next_slot_wait_ps(uint64_t now_ps, uint64_t clk_period_ps) const override {
         uint64_t clk = std::max<uint64_t>(1, clk_period_ps);
-        uint64_t cyc = now_ps / clk;
-        uint64_t pos = cyc % frame_cycles_;
-        uint64_t slot_end = frame_cycles_;
+        uint64_t frame_ps = frame_cycles_ * clk;
+        uint64_t pos_ps = now_ps % frame_ps;
+        uint64_t pos_cyc = pos_ps / clk;
+        uint64_t slot_end_cyc = frame_cycles_;
         for (size_t i = 0; i < slot_ends_.size(); ++i) {
-            if (pos < slot_ends_[i]) {
-                slot_end = slot_ends_[i];
+            if (pos_cyc < slot_ends_[i]) {
+                slot_end_cyc = slot_ends_[i];
                 break;
             }
         }
-        uint64_t rem_cycles = (slot_end > pos) ? (slot_end - pos) : 1ULL;
-        return rem_cycles * clk;
+        uint64_t slot_end_ps = slot_end_cyc * clk;
+        return (slot_end_ps > pos_ps) ? (slot_end_ps - pos_ps) : clk;
     }
 
     void add_wasted_cycles(uint64_t cycles) override { wasted_cycles_ += cycles; }
@@ -238,12 +266,14 @@ public:
         if (candidates.empty()) return -1;
         uint64_t clk = std::max<uint64_t>(1, clk_period_ps);
         int best = 0;
-        int best_eff_qos = -1;
+        int64_t best_eff_qos = std::numeric_limits<int64_t>::min();
         for (size_t i = 0; i < candidates.size(); ++i) {
             uint64_t wait_cycles =
                 (now_ps > candidates[i].enqueue_ps) ? ((now_ps - candidates[i].enqueue_ps) / clk) : 0;
-            int age_boost = static_cast<int>(wait_cycles / static_cast<uint64_t>(aging_cycles_));
-            int eff_qos = candidates[i].qos + age_boost;
+            uint64_t boost_u64 = wait_cycles / static_cast<uint64_t>(aging_cycles_);
+            int64_t age_boost = static_cast<int64_t>(
+                std::min<uint64_t>(boost_u64, static_cast<uint64_t>(std::numeric_limits<int64_t>::max() / 2)));
+            int64_t eff_qos = static_cast<int64_t>(candidates[i].qos) + age_boost;
             if (eff_qos > best_eff_qos ||
                 (eff_qos == best_eff_qos && candidates[i].enqueue_ps < candidates[best].enqueue_ps)) {
                 best_eff_qos = eff_qos;

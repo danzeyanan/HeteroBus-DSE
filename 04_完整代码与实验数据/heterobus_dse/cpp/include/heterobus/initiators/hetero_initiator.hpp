@@ -48,7 +48,6 @@ struct QuadrantWallPs {
 struct SharedDagState {
     std::unordered_map<std::string, bool> task_done;
     std::unordered_map<std::string, sc_core::sc_event*> task_events;
-    uint64_t next_tx_id = 1;
     std::vector<TxRecord> tx_records;
     bool record_tx_details = false;
     size_t max_tx_details = 256;

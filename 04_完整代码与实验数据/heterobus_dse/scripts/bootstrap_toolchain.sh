@@ -11,8 +11,9 @@ cd "${ROOT_DIR}/third_party"
 
 if [ ! -f "systemc-3.0.1/CMakeLists.txt" ]; then
   if [ ! -f systemc-3.0.1.tar.gz ]; then
-    curl -fL -A 'Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)' \
-      -o systemc-3.0.1.tar.gz https://github.com/accellera-official/systemc/archive/refs/tags/3.0.1.tar.gz
+    tmp_archive="systemc-3.0.1.tar.gz.tmp"
+    curl -fL -o "${tmp_archive}" https://github.com/accellera-official/systemc/archive/refs/tags/3.0.1.tar.gz
+    mv -f "${tmp_archive}" systemc-3.0.1.tar.gz
   fi
   tar -xzf systemc-3.0.1.tar.gz
 fi

@@ -1,6 +1,8 @@
 #include "heterobus/trace/perfetto_exporter.hpp"
 
 #include <fstream>
+#include <stdexcept>
+
 #include <nlohmann/json.hpp>
 
 namespace heterobus {
@@ -11,10 +13,15 @@ void PerfettoExporter::record(TraceEvent ev) {
 
 void PerfettoExporter::write_json(const std::string& path) const {
     if (path.empty()) return;
-    nlohmann::json trace_events = nlohmann::json::array();
-    for (const auto& ev : events_) {
-        // Chrome Trace Event Format uses microseconds (us) for ts and dur
-        trace_events.push_back({
+    std::ofstream ofs(path);
+    if (!ofs.is_open()) {
+        throw std::runtime_error("Failed to open trace JSON output path: " + path);
+    }
+    ofs << "{\n  \"displayTimeUnit\": \"ns\",\n  \"traceEvents\": [";
+    for (size_t i = 0; i < events_.size(); ++i) {
+        const auto& ev = events_[i];
+        // Chrome Trace Event Format uses microseconds (us) for ts and dur.
+        nlohmann::json obj = {
             {"name", ev.name},
             {"cat", ev.cat},
             {"ph", "X"},
@@ -29,14 +36,14 @@ void PerfettoExporter::write_json(const std::string& path) const {
                  {"beats", ev.beats},
                  {"contention_ns", static_cast<double>(ev.contention_ps) / 1000.0},
              }},
-        });
+        };
+        ofs << (i == 0 ? "\n    " : ",\n    ") << obj.dump();
     }
-    nlohmann::json root = {
-        {"displayTimeUnit", "ns"},
-        {"traceEvents", trace_events},
-    };
-    std::ofstream ofs(path);
-    ofs << root.dump(2) << "\n";
+    ofs << (events_.empty() ? "]\n}\n" : "\n  ]\n}\n");
+    ofs.flush();
+    if (!ofs) {
+        throw std::runtime_error("Failed to write trace JSON output path: " + path);
+    }
 }
 
 }  // namespace heterobus

@@ -20,6 +20,7 @@ reproduce:
 	$(PYTHON) scripts/generate_paired_waveforms.py
 	$(PYTHON) scripts/run_dual_workload_dse.py --workload all --budget 40 --seeds 11 22 33 44 55 66 77 88 99 101
 	$(PYTHON) scripts/run_nl2template_benchmark.py
+	$(PYTHON) -c "from pathlib import Path; from heterobus.viz.dashboard_builder import build_audit_dashboard; build_audit_dashboard(Path('results'), Path('results/dashboard.html'), embed_base64=False)"
 
 claims:
 	$(PYTHON) tools/forbid_fabrication.py

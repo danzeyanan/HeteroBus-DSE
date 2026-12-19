@@ -23,7 +23,6 @@ class PerfettoExporter {
 public:
     void record(TraceEvent ev);
     void write_json(const std::string& path) const;
-    size_t size() const { return events_.size(); }
 
 private:
     std::vector<TraceEvent> events_;
