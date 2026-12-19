@@ -236,7 +236,7 @@ def test_cim_weight_tiling_cliff_monotonic() -> None:
 
 
 def test_nl2template_llm_self_repair_and_replay(tmp_path: Path) -> None:
-    """Fix 4 verification: LLMClient replay & Pydantic ValidationError self-repair loop."""
+    """Verify LLMClient replay and Pydantic ValidationError self-repair loop."""
     from heterobus.ai.llm_client import LLMClient
     from heterobus.ai.nl2template import _deterministic_nl_parse
 
@@ -299,13 +299,13 @@ def test_nl2template_llm_self_repair_and_replay(tmp_path: Path) -> None:
 
 
 def test_schema_extra_forbid_guards() -> None:
-    """E6: Extra unknown fields (e.g. row_policy instead of page_policy) must be rejected."""
+    """Extra unknown fields (e.g. row_policy instead of page_policy) must be rejected."""
     with pytest.raises(ValidationError):
         SlaveConfig.model_validate({"id": "DRAM", "kind": "BankedDRAM", "row_policy": "open_page"})
 
 
 def test_deadlock_reported() -> None:
-    """M4: Unfinished DAG tasks on raw worker call must return status='deadlock'."""
+    """Unfinished DAG tasks on raw worker call must return status='deadlock'."""
     raw_req = {
         "schema_version": 2,
         "architecture": {
@@ -328,7 +328,7 @@ def test_deadlock_reported() -> None:
 
 
 def test_worker_timeout_and_recovery() -> None:
-    """E1/E2: Pool handles timeouts cleanly and auto-recovers for subsequent runs."""
+    """Pool handles restarts cleanly and auto-recovers for subsequent runs."""
     arch, wl = _load_tpl("configs/templates/01_minimal_sanity/template.yaml")
     with PersistentSystemCPool(num_workers=1) as pool:
         # Normal run succeeds
@@ -359,7 +359,7 @@ def test_differential_vs_simpy_under_contention(
     op0: str,
     op1: str,
 ) -> None:
-    """F7: Differential parity under multi-master contention against semantically-aligned SimPy oracle."""
+    """Differential parity under multi-master contention against semantically-aligned SimPy oracle."""
     from heterobus.oracles.simpy_reference_bus import run_aligned_simpy_bus
 
     arch = ArchitectureSpec(
@@ -395,7 +395,7 @@ def test_differential_vs_simpy_under_contention(
 
 
 def test_hierarchical_isolates_local_traffic() -> None:
-    """M1: Under hierarchical_bus with local_slaves, 10x backbone load leaves CPU->LSRAM P99 invariant."""
+    """Under hierarchical_bus with local_slaves, 16x backbone load leaves CPU->LSRAM P99 invariant."""
     from heterobus.schemas.architecture import BridgeConfig
 
     def _run(bb_bytes: int) -> float:
@@ -434,7 +434,7 @@ def test_hierarchical_isolates_local_traffic() -> None:
 
 
 def test_memory_port_limits_bandwidth_and_six_state_conservation() -> None:
-    """M2/M3: DRAM throughput capped by port_width*mem_freq, and 6-state sum == active_window_ps."""
+    """DRAM throughput capped by port_width*mem_freq, and 6-state sum == active_window_ps."""
     arch = ArchitectureSpec(
         topology="crossbar",
         bus_width_bits=512,
@@ -481,7 +481,7 @@ def test_memory_port_limits_bandwidth_and_six_state_conservation() -> None:
 
 
 def test_replay_rejects_synthetic_and_prompt_mismatch(tmp_path: Path) -> None:
-    """Phase 4: LLMClient must reject synthetic replay entries and prompt SHA-256 mismatches."""
+    """LLMClient must reject synthetic replay entries and prompt SHA-256 mismatches."""
     import json
 
     from heterobus.ai.llm_client import LLMClient
@@ -1058,3 +1058,246 @@ def test_dashboard_builder_template_and_real_repair_log(tmp_path: Path) -> None:
     if repaired:
         assert any(str(c["id"]) in html_txt for c in repaired)
         assert "code-pane" in html_txt
+
+
+def test_holm_bonferroni_preserves_nan() -> None:
+    import math
+
+    from heterobus.dse.pareto_metrics import holm_bonferroni_adjust, wilcoxon_ranksum_test
+
+    adj = holm_bonferroni_adjust({"a": 0.01, "b": float("nan"), "c": 0.04})
+    assert math.isnan(adj["b"])
+    assert adj["a"] == pytest.approx(0.02)
+    assert adj["c"] == pytest.approx(0.04)
+
+    stat, pval = wilcoxon_ranksum_test([], [1.0])
+    assert math.isnan(stat) and pval == 1.0
+
+
+def test_llm_client_url_validation_and_thread_safety(monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+    import threading
+    import urllib.request
+
+    from heterobus.ai.llm_client import LLMClient
+
+    with pytest.raises(ValueError, match="http:// or https://"):
+        LLMClient(base_url="file:///etc/passwd", api_key="k", model="m", offline_mode=False)
+
+    with pytest.raises(ValueError, match="http:// or https://"):
+        LLMClient(base_url="ftp://example.invalid/v1", api_key="k", model="m", offline_mode=False)
+
+    class _FakeResp:
+        def read(self) -> bytes:
+            return json.dumps(
+                {
+                    "model": "m-v1",
+                    "choices": [{"message": {"content": '{"ok": true}'}}],
+                    "usage": {"prompt_tokens": 3, "completion_tokens": 2},
+                }
+            ).encode("utf-8")
+
+        def __enter__(self) -> _FakeResp:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=0.0: _FakeResp())
+    client = LLMClient(
+        base_url="https://example.invalid/v1", api_key="k", model="m", offline_mode=False
+    )
+
+    def _call(i: int) -> None:
+        client.chat_json("sys", f"usr-{i}")
+
+    threads = [threading.Thread(target=_call, args=(i,)) for i in range(12)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    tel = client.telemetry_summary()
+    assert tel["total_calls"] == 12
+    assert tel["total_prompt_tokens"] == 36
+    assert tel["total_completion_tokens"] == 24
+
+
+def test_dashboard_xss_escaping_and_single_pass_replace(tmp_path: Path) -> None:
+    import json
+
+    from heterobus.viz.dashboard_builder import _safe_script_json, build_audit_dashboard_html
+
+    escaped = _safe_script_json({"x": "</script><!--\u2028\u2029"})
+    assert "</" not in escaped
+    assert "<!--" not in escaped
+    assert "\u2028" not in escaped and "\u2029" not in escaped
+
+    fake_res = tmp_path / "results"
+    (fake_res / "figures").mkdir(parents=True)
+    (fake_res / "nl2template_benchmark_report.json").write_text(
+        json.dumps(
+            {
+                "total_cases": "<img src=x onerror=alert(1)>",
+                "api_models_seen": ["test"],
+                "category_breakdown": {},
+                "cases": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "xss.html"
+    build_audit_dashboard_html(out, fake_res / "figures", results_dir=fake_res)
+    txt = out.read_text(encoding="utf-8")
+    assert "<img src=x onerror=alert(1)>" not in txt
+    assert "innerHTML = rows.join" not in txt
+    assert "innerHTML = items.map" not in txt
+
+
+def test_check_claims_rejects_traversal_and_works_with_optimize() -> None:
+    import subprocess
+    import sys
+
+    proc = subprocess.run(
+        [sys.executable, "-O", str(ROOT / "tools" / "check_claims.py")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_simpy_oracle_reports_deadlock() -> None:
+    from heterobus.oracles.simpy_reference_bus import run_aligned_simpy_bus
+    from heterobus.schemas import MappingSpec, SimulationOptions
+
+    raw_arch = ArchitectureSpec(
+        masters=[MasterConfig(id="CPU", kind="CPU")],
+        slaves=[SlaveConfig(id="SRAM", kind="SimpleSRAM", base_addr=0, size_bytes=65536)],
+    )
+    wl = WorkloadSpec(
+        name="dl",
+        tasks=[
+            TaskNode(id="t0", master_id="CPU", slave_id="SRAM", base_addr=0, total_bytes=64, deps=["t1"]),
+            TaskNode(id="t1", master_id="CPU", slave_id="SRAM", base_addr=64, total_bytes=64),
+        ],
+    )
+    req = SimulationRequest.model_construct(
+        schema_version=2,
+        architecture=raw_arch,
+        workload=wl,
+        mapping=MappingSpec(),
+        options=SimulationOptions(),
+    )
+    res = run_aligned_simpy_bus(req)
+    assert res.status == "deadlock"
+    assert "t0" in res.error_message
+
+
+def test_nn_compiler_multi_slave_cursors_and_capacity_error() -> None:
+    from heterobus.workloads.nn_dag_compiler import NNLayerEntry
+
+    arch = ArchitectureSpec(
+        masters=[MasterConfig(id="VPU", kind="VPU")],
+        slaves=[
+            SlaveConfig(id="SRAM_A", kind="SimpleSRAM", base_addr=0, size_bytes=65536),
+            SlaveConfig(id="SRAM_B", kind="SimpleSRAM", base_addr=65536, size_bytes=65536),
+            SlaveConfig(id="DRAM", kind="BankedDRAM", base_addr=131072, size_bytes=65536),
+        ],
+    )
+    layers = [
+        NNLayerEntry("l0", "pool", "VPU", 0, 1024, 1024, 1000, slave_act="SRAM_A", reuse_steps=1),
+        NNLayerEntry("l1", "pool", "VPU", 0, 1024, 1024, 1000, slave_act="SRAM_B", reuse_steps=1),
+        NNLayerEntry("l2", "pool", "VPU", 0, 1024, 1024, 1000, slave_act="SRAM_A", reuse_steps=1),
+    ]
+    wl, _ = compile_nn_layers_to_dag("multi_sram", layers, arch)
+    a_addrs = [t.base_addr for t in wl.tasks if t.slave_id == "SRAM_A"]
+    b_addrs = [t.base_addr for t in wl.tasks if t.slave_id == "SRAM_B"]
+    assert len(set(a_addrs)) == len(a_addrs)
+    assert all(65536 <= x < 131072 for x in b_addrs)
+
+    huge = [NNLayerEntry("h", "pool", "VPU", 0, 131072, 64, 100, slave_act="SRAM_A", reuse_steps=1)]
+    with pytest.raises(ValueError, match="exceeds slave"):
+        compile_nn_layers_to_dag("too_big", huge, arch)
+
+
+def test_schemas_path_traversal_and_deep_dag_iterative() -> None:
+    from heterobus.schemas import SimulationOptions
+
+    with pytest.raises(ValidationError):
+        SimulationOptions(trace_json_path="../evil.json")
+    with pytest.raises(ValidationError):
+        SimulationOptions(vcd_path="bad.txt")
+
+    deep_tasks = [
+        TaskNode(
+            id=f"t{i}",
+            master_id="CPU",
+            slave_id="SRAM",
+            base_addr=0,
+            total_bytes=64,
+            deps=[f"t{i - 1}"] if i > 0 else [],
+        )
+        for i in range(1200)
+    ]
+    wl = WorkloadSpec(name="deep_dag", tasks=deep_tasks)
+    assert len(wl.tasks) == 1200
+
+
+def test_schemas_hierarchical_backbone_to_local_rejected() -> None:
+    from heterobus.schemas.architecture import BridgeConfig
+
+    arch = ArchitectureSpec(
+        topology="hierarchical_bus",
+        bridge=BridgeConfig(local_masters=["CPU"], local_slaves=["LSRAM"]),
+        masters=[MasterConfig(id="CPU", kind="CPU"), MasterConfig(id="CIM", kind="CIM")],
+        slaves=[
+            SlaveConfig(id="LSRAM", kind="SimpleSRAM", base_addr=0, size_bytes=65536),
+            SlaveConfig(id="DRAM", kind="BankedDRAM", base_addr=65536, size_bytes=65536),
+        ],
+    )
+    wl = WorkloadSpec(
+        name="bad_dir",
+        tasks=[TaskNode(id="t0", master_id="CIM", slave_id="LSRAM", base_addr=0, total_bytes=64)],
+    )
+    with pytest.raises(ValidationError, match="reverse bridge path"):
+        SimulationRequest(architecture=arch, workload=wl)
+
+
+def test_result_schema_extra_forbid_and_status_literal() -> None:
+    from heterobus.schemas.result import SimulationResult
+
+    with pytest.raises(ValidationError):
+        SimulationResult.model_validate({"status": "mystery"})
+    with pytest.raises(ValidationError):
+        SimulationResult.model_validate({"status": "ok", "unexpected_field": 123})
+
+
+def test_pool_closed_guard_and_invalid_timeout() -> None:
+    arch, wl = _load_tpl("configs/templates/01_minimal_sanity/template.yaml")
+    req = SimulationRequest(architecture=arch, workload=wl)
+    pool = PersistentSystemCPool(num_workers=1)
+    with pytest.raises(ValueError, match="timeout_s"):
+        pool.run(req, timeout_s=float("nan"))
+    pool.close()
+    with pytest.raises(RuntimeError, match="closed"):
+        pool.run(req)
+
+
+def test_parse_llm_design_point_rejects_bool_and_invalid_split() -> None:
+    from heterobus.ai.hybrid_warmstart_dse import _parse_llm_design_point
+
+    base = {
+        "topology": "shared_bus",
+        "arbiter": "RR",
+        "bus_width_bits": 128,
+        "bus_freq_mhz": 1000.0,
+        "max_burst_beats": 16,
+        "ingress_fifo_depth": 8,
+        "cim_num_macros": 4,
+        "split_rw_channels": True,
+    }
+    assert _parse_llm_design_point(base) is not None
+    bad_split = dict(base, split_rw_channels="maybe")
+    assert _parse_llm_design_point(bad_split) is None
+    bad_bool = dict(base, bus_width_bits=True)
+    assert _parse_llm_design_point(bad_bool) is None

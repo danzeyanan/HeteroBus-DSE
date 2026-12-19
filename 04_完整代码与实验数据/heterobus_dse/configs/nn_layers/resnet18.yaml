@@ -19,7 +19,7 @@ layers:
     slave_weight: "DRAM"
     slave_act: "SRAM"
   - name: "bn_relu_pool1"
-    op_type: "rmsnorm"
+    op_type: "pool"
     target_kind: "VPU"
     weight_bytes: 0
     input_bytes: 32768
@@ -63,7 +63,7 @@ layers:
     slave_weight: "DRAM"
     slave_act: "SRAM"
   - name: "global_avgpool_fc"
-    op_type: "softmax"
+    op_type: "linear"
     target_kind: "VPU"
     weight_bytes: 0
     input_bytes: 2048

@@ -24,7 +24,8 @@ make check
 # 重新生成论文图表（fig1 - fig8）
 make reproduce
 
-# 数据溯源与静态门禁检查
+# 数据溯源与静态门禁检查（含优化模式 -O）
 python3 tools/forbid_fabrication.py
 python3 tools/check_claims.py
+python3 -O tools/check_claims.py
 ```
