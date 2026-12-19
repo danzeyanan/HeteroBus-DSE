@@ -7,6 +7,7 @@ import json
 import math
 import os
 import queue
+import signal
 import subprocess
 import threading
 import time
@@ -66,7 +67,9 @@ class _WorkerHandle:
         self.timeout_s = timeout_s
         self._stderr_tail: collections.deque[str] = collections.deque(maxlen=200)
         self._stdout_queue: queue.Queue[str | None] = queue.Queue()
-        self.proc: subprocess.Popen[str]
+        self._lock = threading.Lock()
+        self._closed = False
+        self.proc: subprocess.Popen[str] | None = None
         self._start_process()
 
     def _start_process(self) -> None:
@@ -74,14 +77,20 @@ class _WorkerHandle:
         env["SYSTEMC_DISABLE_COPYRIGHT_MESSAGE"] = "1"
         self._stderr_tail.clear()
         self._stdout_queue = queue.Queue()
+        popen_kwargs: dict[str, Any] = {}
+        if os.name == "posix":
+            popen_kwargs["start_new_session"] = True
         self.proc = subprocess.Popen(
             [str(self.binary_path)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             bufsize=1,
             env=env,
+            **popen_kwargs,
         )
         threading.Thread(target=self._drain_stderr, args=(self.proc,), daemon=True).start()
         threading.Thread(target=self._pump_stdout, args=(self.proc, self._stdout_queue), daemon=True).start()
@@ -90,19 +99,26 @@ class _WorkerHandle:
         try:
             hello_line = self._stdout_queue.get(timeout=10.0)
         except queue.Empty as exc:
-            self.close()
+            self._terminate_proc()
             raise RuntimeError(
                 f"Worker handshake timed out; stderr={list(self._stderr_tail)}"
             ) from exc
         if hello_line is None:
-            self.close()
+            self._terminate_proc()
             raise RuntimeError(
                 f"Worker exited before handshake; stderr={list(self._stderr_tail)}"
             )
-        hello_obj = json.loads(hello_line)
+        try:
+            hello_obj = json.loads(hello_line)
+        except json.JSONDecodeError as exc:
+            self._terminate_proc()
+            raise ProtocolDesyncError(f"Malformed worker handshake JSON: {hello_line!r}") from exc
+        if not isinstance(hello_obj, dict):
+            self._terminate_proc()
+            raise ProtocolDesyncError(f"Unexpected worker handshake: {hello_obj}")
         hello = hello_obj.get("hello")
         if not isinstance(hello, dict) or int(hello.get("schema_version", 0)) != 2:
-            self.close()
+            self._terminate_proc()
             raise ProtocolDesyncError(f"Unexpected worker handshake: {hello_obj}")
 
     def _drain_stderr(self, proc: subprocess.Popen[str]) -> None:
@@ -130,9 +146,41 @@ class _WorkerHandle:
         finally:
             out_q.put(None)
 
+    def _terminate_proc(self) -> None:
+        proc = self.proc
+        if proc is None:
+            return
+        if proc.poll() is None:
+            if proc.stdin is not None:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+            try:
+                proc.wait(timeout=3.0)
+            except subprocess.TimeoutExpired:
+                if os.name == "posix":
+                    try:
+                        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                    except OSError:
+                        proc.kill()
+                else:
+                    proc.kill()
+                proc.wait(timeout=5.0)
+        for pipe in (proc.stdin, proc.stdout, proc.stderr):
+            if pipe is not None:
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
+        self.proc = None
+
     def restart(self) -> None:
-        self.close()
-        self._start_process()
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("Worker handle is closed")
+            self._terminate_proc()
+            self._start_process()
 
     def run_request(
         self,
@@ -140,9 +188,15 @@ class _WorkerHandle:
         timeout_s: float | None = None,
     ) -> dict[str, Any]:
         eff_timeout = self.timeout_s if timeout_s is None else timeout_s
-        if self.proc.poll() is not None:
-            self.restart()
-        assert self.proc.stdin is not None
+        if not math.isfinite(eff_timeout) or eff_timeout <= 0.0:
+            raise ValueError(f"timeout_s must be finite and > 0, got {eff_timeout!r}")
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("Worker handle is closed")
+            if self.proc is None or self.proc.poll() is not None:
+                self._terminate_proc()
+                self._start_process()
+        assert self.proc is not None and self.proc.stdin is not None
         rid = uuid.uuid4().hex
         envelope = {
             "request_id": rid,
@@ -152,31 +206,41 @@ class _WorkerHandle:
         try:
             self.proc.stdin.write(json.dumps(envelope) + "\n")
             self.proc.stdin.flush()
-        except BrokenPipeError as exc:
-            self.restart()
+        except (BrokenPipeError, OSError) as exc:
+            if not self._closed:
+                self.restart()
             raise RuntimeError(f"Broken pipe writing to worker (rid={rid})") from exc
 
         try:
             resp_line = self._stdout_queue.get(timeout=eff_timeout)
         except queue.Empty as exc:
             tail = list(self._stderr_tail)
-            self.restart()
+            if not self._closed:
+                self.restart()
             raise SimulationTimeout(
                 f"Worker timed out after {eff_timeout:.1f}s (rid={rid}); stderr_tail={tail[-10:]}"
             ) from exc
 
         if resp_line is None:
             tail = list(self._stderr_tail)
-            self.restart()
+            if not self._closed:
+                self.restart()
             raise RuntimeError(
                 f"heterobus_sc_worker terminated unexpectedly (rid={rid}); stderr_tail={tail[-10:]}"
             )
 
-        resp = json.loads(resp_line)
-        if resp.get("request_id") != rid:
-            self.restart()
+        try:
+            resp = json.loads(resp_line)
+        except json.JSONDecodeError as exc:
+            if not self._closed:
+                self.restart()
+            raise ProtocolDesyncError(f"Malformed worker JSON response (rid={rid}): {resp_line!r}") from exc
+        if not isinstance(resp, dict) or resp.get("request_id") != rid:
+            if not self._closed:
+                self.restart()
+            got_id = resp.get("request_id") if isinstance(resp, dict) else type(resp).__name__
             raise ProtocolDesyncError(
-                f"Protocol desync: expected request_id={rid}, got {resp.get('request_id')}"
+                f"Protocol desync: expected request_id={rid}, got {got_id}"
             )
         result_obj = resp.get("result")
         if not isinstance(result_obj, dict):
@@ -184,21 +248,13 @@ class _WorkerHandle:
         return dict(result_obj)
 
     def close(self) -> None:
-        if self.proc.poll() is None:
-            if self.proc.stdin:
-                try:
-                    self.proc.stdin.close()
-                except Exception:
-                    pass
-            try:
-                self.proc.wait(timeout=3.0)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
-                self.proc.wait()
+        with self._lock:
+            self._closed = True
+            self._terminate_proc()
 
 
 class PersistentSystemCPool:
-    """Thread-safe pool of fork-isolated persistent heterobus_sc_worker processes."""
+    """Thread-safe pool of process-isolated persistent heterobus_sc_worker processes."""
 
     def __init__(
         self,
@@ -213,12 +269,17 @@ class PersistentSystemCPool:
         self._handles: list[_WorkerHandle] = []
         self._executor: ThreadPoolExecutor | None = ThreadPoolExecutor(max_workers=self.num_workers)
         self._time_lock = threading.Lock()
+        self._closed = False
         self.total_sim_wall_s: float = 0.0
         self.total_runs: int = 0
-        for _ in range(self.num_workers):
-            h = _WorkerHandle(self.binary_path, timeout_s=timeout_s)
-            self._handles.append(h)
-            self._pool.put(h)
+        try:
+            for _ in range(self.num_workers):
+                h = _WorkerHandle(self.binary_path, timeout_s=timeout_s)
+                self._handles.append(h)
+                self._pool.put(h)
+        except Exception:
+            self.close()
+            raise
 
     def reset_stats(self) -> None:
         with self._time_lock:
@@ -230,13 +291,18 @@ class PersistentSystemCPool:
         raw_request: dict[str, Any],
         timeout_s: float | None = None,
     ) -> SimulationResult:
+        if self._closed:
+            raise RuntimeError("PersistentSystemCPool is closed")
         t0 = time.perf_counter()
         handle = self._pool.get()
         try:
+            if self._closed:
+                raise RuntimeError("PersistentSystemCPool is closed")
             raw = handle.run_request(raw_request, timeout_s=timeout_s)
             res = SimulationResult.model_validate(raw)
         finally:
-            self._pool.put(handle)
+            if not self._closed:
+                self._pool.put(handle)
         dt = time.perf_counter() - t0
         with self._time_lock:
             self.total_sim_wall_s += dt
@@ -253,17 +319,23 @@ class PersistentSystemCPool:
     def run_batch(self, requests: list[SimulationRequest]) -> list[SimulationResult]:
         if len(requests) <= 1:
             return [self.run(r) for r in requests]
-        if self._executor is None:
+        if self._executor is None or self._closed:
             raise RuntimeError("PersistentSystemCPool is closed")
         return list(self._executor.map(self.run, requests))
 
     def close(self) -> None:
+        self._closed = True
         if self._executor is not None:
             self._executor.shutdown(wait=True)
             self._executor = None
         for h in self._handles:
             h.close()
         self._handles.clear()
+        while not self._pool.empty():
+            try:
+                self._pool.get_nowait()
+            except queue.Empty:
+                break
 
     def __enter__(self) -> PersistentSystemCPool:
         return self

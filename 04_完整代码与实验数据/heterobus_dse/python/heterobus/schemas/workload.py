@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -37,27 +38,25 @@ class WorkloadSpec(BaseModel):
         ids = {t.id for t in self.tasks}
         if len(ids) != len(self.tasks):
             raise ValueError("Duplicate task IDs in WorkloadSpec.")
-        adj: dict[str, list[str]] = {}
+        # Iterative Kahn topological sort avoids RecursionError on deep DAGs.
+        indegree: dict[str, int] = {tid: 0 for tid in ids}
+        dependents: dict[str, list[str]] = {tid: [] for tid in ids}
         for t in self.tasks:
             for d in t.deps:
                 if d not in ids:
                     raise ValueError(f"Task '{t.id}' depends on unknown task '{d}'.")
-            adj[t.id] = list(t.deps)
-
-        # Cycle detection via 3-color DFS
-        state: dict[str, int] = {}
-
-        def dfs(node: str) -> None:
-            state[node] = 1
-            for nxt in adj[node]:
-                st = state.get(nxt, 0)
-                if st == 1:
-                    raise ValueError(f"Cycle detected in WorkloadSpec DAG involving '{nxt}'.")
-                if st == 0:
-                    dfs(nxt)
-            state[node] = 2
-
-        for tid in ids:
-            if state.get(tid, 0) == 0:
-                dfs(tid)
+                indegree[t.id] += 1
+                dependents[d].append(t.id)
+        ready = deque(tid for tid, deg in indegree.items() if deg == 0)
+        visited = 0
+        while ready:
+            cur = ready.popleft()
+            visited += 1
+            for nxt in dependents[cur]:
+                indegree[nxt] -= 1
+                if indegree[nxt] == 0:
+                    ready.append(nxt)
+        if visited != len(ids):
+            cycle_nodes = sorted(tid for tid, deg in indegree.items() if deg > 0)
+            raise ValueError(f"Cycle detected in WorkloadSpec DAG involving {cycle_nodes[:5]}.")
         return self

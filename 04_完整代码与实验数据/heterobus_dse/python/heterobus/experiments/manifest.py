@@ -24,15 +24,23 @@ def _sha256_file(path: Path) -> str:
 def _git_info(cwd: Path) -> tuple[str, bool]:
     try:
         sha = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=str(cwd), text=True, stderr=subprocess.DEVNULL
+            ["git", "rev-parse", "HEAD"],
+            cwd=str(cwd),
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=5.0,
         ).strip()
         dirty = bool(
             subprocess.check_output(
-                ["git", "status", "--porcelain"], cwd=str(cwd), text=True, stderr=subprocess.DEVNULL
+                ["git", "status", "--porcelain"],
+                cwd=str(cwd),
+                text=True,
+                stderr=subprocess.DEVNULL,
+                timeout=5.0,
             ).strip()
         )
         return sha, dirty
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         return "unknown", True
 
 

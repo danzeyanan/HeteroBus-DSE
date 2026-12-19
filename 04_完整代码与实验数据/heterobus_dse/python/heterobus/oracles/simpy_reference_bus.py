@@ -40,7 +40,7 @@ class _SimpyMemoryModel:
         self.port_beat_bytes = max(1, spec.port_width_bits // 8)
 
     def access(self, addr: int, size_bytes: int, is_write: bool) -> Generator[simpy.Event, Any, tuple[int, int]]:
-        port_id = self.total_accesses % max(1, self.spec.num_ports)
+        port_id = min(range(len(self.port_busy_until)), key=lambda p: self.port_busy_until[p])
         self.total_accesses += 1
         now_ps = int(self.env.now)
 
@@ -72,14 +72,18 @@ class _SimpyMemoryModel:
 
         mem_beats = max(1, math.ceil(size_bytes / self.port_beat_bytes))
         mem_data_ps = mem_beats * self.mem_clk_ps
-        mem_start = max(now_ps, self.bank_busy_until[bank_id], self.port_busy_until[port_id])
+        if self.spec.kind == "SimpleSRAM":
+            mem_start = max(now_ps, self.port_busy_until[port_id])
+            mem_done = mem_start + access_ps
+            self.port_busy_until[port_id] = mem_done
+        else:
+            mem_start = max(now_ps, self.bank_busy_until[bank_id], self.port_busy_until[port_id])
+            bank_done = mem_start + access_ps
+            port_done = mem_start + mem_data_ps
+            mem_done = max(bank_done, port_done)
+            self.bank_busy_until[bank_id] = mem_done
+            self.port_busy_until[port_id] = port_done
         mem_queue_ps = mem_start - now_ps
-        bank_done = mem_start + access_ps
-        port_done = mem_start + (access_ps if self.spec.kind == "SimpleSRAM" else mem_data_ps)
-        mem_done = bank_done if self.spec.kind == "SimpleSRAM" else max(bank_done, port_done)
-
-        self.bank_busy_until[bank_id] = bank_done
-        self.port_busy_until[port_id] = port_done
 
         wait_ps = mem_done - now_ps
         if wait_ps > 0:
@@ -234,7 +238,15 @@ def run_aligned_simpy_bus(req: SimulationRequest) -> SimulationResult:
             if task.deps:
                 yield simpy.AllOf(env, [done_events[d] for d in task.deps])
             s_id = req.mapping.slave_overrides.get(task.slave_id, task.slave_id)
-            bursts = split_axi4_bursts(task.base_addr, task.total_bytes, arch.beat_bytes, arch.max_burst_beats)
+            eff_base = task.base_addr
+            if task.slave_id in req.mapping.slave_overrides and task.slave_id in mem_models:
+                orig_s = mem_models[task.slave_id].spec
+                new_s = mem_models[s_id].spec
+                if orig_s.base_addr <= eff_base < orig_s.base_addr + orig_s.size_bytes:
+                    offset = eff_base - orig_s.base_addr
+                    if offset < new_s.size_bytes:
+                        eff_base = new_s.base_addr + offset
+            bursts = split_axi4_bursts(eff_base, task.total_bytes, arch.beat_bytes, arch.max_burst_beats)
             b_procs = [
                 env.process(
                     _run_burst(
@@ -268,6 +280,15 @@ def run_aligned_simpy_bus(req: SimulationRequest) -> SimulationResult:
     env.run()
 
     total_ps = int(env.now)
+    undone = [t.id for t in req.workload.tasks if not done_events[t.id].triggered]
+    if undone:
+        return SimulationResult(
+            status="deadlock",
+            error_message="unfinished tasks: " + ",".join(undone),
+            tlm_mode="SIMPY_ALIGNED",
+            total_sim_time_ps=total_ps,
+            wall_time_ms=(time.perf_counter() - t0) * 1000.0,
+        )
     total_bytes = sum(s.total_bytes for s in stats.values())
     total_tx = sum(len(s.latencies_ps) for s in stats.values())
     sys_tp = (total_bytes / (total_ps / 1e12)) / 1e9 if total_ps > 0 else 0.0

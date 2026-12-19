@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,7 +29,7 @@ def load_cost_weights(yaml_path: Path | None = None) -> CostWeights:
     if yaml_path is None or not yaml_path.exists():
         return CostWeights()
     raw = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {}
-    return CostWeights(
+    weights = CostWeights(
         topology_shared=float(raw.get("topology_shared", 1.0)),
         topology_hierarchical=float(raw.get("topology_hierarchical", 1.45)),
         topology_crossbar=float(raw.get("topology_crossbar", 2.60)),
@@ -40,6 +41,13 @@ def load_cost_weights(yaml_path: Path | None = None) -> CostWeights:
         cim_mb_weight=float(raw.get("cim_mb_weight", 1.2)),
         unit_label=str(raw.get("unit_label", "Normalized Hardware Cost Proxy")),
     )
+    if not math.isfinite(weights.width_ref_bits) or weights.width_ref_bits <= 0.0:
+        raise ValueError("cost_weights.width_ref_bits must be finite and > 0")
+    if not math.isfinite(weights.freq_ref_mhz) or weights.freq_ref_mhz <= 0.0:
+        raise ValueError("cost_weights.freq_ref_mhz must be finite and > 0")
+    if not math.isfinite(weights.freq_exponent) or weights.freq_exponent < 0.0:
+        raise ValueError("cost_weights.freq_exponent must be finite and >= 0")
+    return weights
 
 
 def compute_normalized_cost(
