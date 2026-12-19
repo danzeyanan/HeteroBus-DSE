@@ -129,8 +129,10 @@ try {
     }
 
     $installTarget = if ($NoDev) { "." } else { ".[dev]" }
+    # Use non-editable install on Windows: setuptools' editable .pth writer uses locale encoding (e.g. cp1252),
+    # which raises UnicodeEncodeError when the repository path contains non-ASCII characters.
     Invoke-Checked -Label "Installing CPU PyTorch + HeteroBus-DSE ($installTarget)" -Command {
-        & $VenvPython -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -e $installTarget
+        & $VenvPython -m pip install --extra-index-url https://download.pytorch.org/whl/cpu $installTarget
     }
 
     $hasPrebuilt = (Test-Path $WorkerExe) -and (Test-Path $CliExe) -and (Test-Path $TestsExe)
