@@ -86,7 +86,8 @@ def _run_sim_figures(
 ) -> dict[str, Any]:
     arch01, wl01, _ = _load_template(root, "configs/templates/01_minimal_sanity/template.yaml")
     parity_rep = verify_zero_contention_parity(SimulationRequest(architecture=arch01, workload=wl01), pool)
-    assert parity_rep.passed, f"Parity check failed: {parity_rep}"
+    if not parity_rep.passed:
+        raise RuntimeError(f"Parity check failed: {parity_rep}")
 
     arch_vis, wl_vis, _ = _load_template(root, "configs/templates/02_edge_vision_resnet/template.yaml")
     arch_llm, wl_llm, layers_llm = _load_template(root, "configs/templates/03_edge_llm_decode/template.yaml")
@@ -188,7 +189,8 @@ def _run_sim_figures(
     plot_fig3_arbiter_fairness_latency(arb_data, figures_dir)
 
     # Fig 4: CIM Capacity-Constrained Weight Tiling Cliff (Edge-LLM)
-    assert layers_llm is not None
+    if layers_llm is None:
+        raise RuntimeError("Edge-LLM template must define nn_layers_file for Fig 4.")
     cim_sweep: list[dict[str, float]] = []
     for n_macros in (1, 2, 4, 8, 16, 32):
         a = arch_llm.model_copy(deep=True)
@@ -289,6 +291,10 @@ def cmd_dashboard(out_dir: Path, embed_base64: bool = False) -> int:
 
 
 def cmd_reproduce(out_dir: Path, budget: int, seeds: list[int], skip_dse: bool = False) -> int:
+    if budget < 1:
+        raise ValueError(f"budget must be >= 1, got {budget}")
+    if not seeds:
+        raise ValueError("seeds must be non-empty")
     root = _project_root()
     export_json_schemas(root / "schemas")
     figures_dir = out_dir / "figures"
@@ -315,7 +321,8 @@ def cmd_reproduce(out_dir: Path, budget: int, seeds: list[int], skip_dse: bool =
             pool=pool,
             allow_rule_fallback=True,
         )
-        assert nl_res.smoke_sim_ok
+        if not nl_res.smoke_sim_ok:
+            raise RuntimeError(f"NL2Template smoke check failed: {nl_res.guardrail_log}")
 
     parity_rep = sim_ctx["parity_rep"]
     bench_data = sim_ctx["bench_data"]

@@ -189,6 +189,9 @@ def main() -> None:
                 options=SimulationOptions(trace_json_path=str(p_m8)),
             )
         )
+    for label, res in (("pair1_shared", r_sh), ("pair1_xbar", r_xb), ("pair2_m1", r_m1), ("pair2_m8", r_m8)):
+        if res.status != "ok":
+            raise RuntimeError(f"Waveform simulation '{label}' failed: {res.status} {res.error_message}")
 
     # Render Pair 1
     ev_sh = _parse_perfetto_events(p_sh)
@@ -245,6 +248,8 @@ def main() -> None:
     # Render Pair 3: VCD signal transitions
     _, vcd_series = _parse_vcd(v_sh)
     sig_names = list(vcd_series.keys())[:4]
+    if not sig_names:
+        raise RuntimeError(f"No VCD signals parsed from {v_sh}")
     fig, axes = plt.subplots(max(2, len(sig_names)), 1, figsize=(11.5, 5.2), dpi=300, sharex=True)
     if not isinstance(axes, np.ndarray):
         axes = np.array([axes])

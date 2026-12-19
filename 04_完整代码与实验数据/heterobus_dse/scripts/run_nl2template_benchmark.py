@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -33,16 +34,23 @@ def main() -> None:
     out_report = root / "results" / "nl2template_benchmark_report.json"
 
     cases = yaml.safe_load(bench_path.read_text(encoding="utf-8"))["cases"]
+    if not cases:
+        raise ValueError(f"Benchmark file contains no cases: {bench_path}")
     use_replay = args.replay or (os.environ.get("HETEROBUS_LLM_MODE", "").strip().lower() == "replay")
 
     worker_path = find_worker_binary(root)
     sessions_dir.mkdir(parents=True, exist_ok=True)
+    sessions_root = sessions_dir.resolve()
 
     def _run_case(case: dict[str, Any], pool: PersistentSystemCPool) -> tuple[dict[str, Any], dict[str, Any], dict[str, dict[str, Any]]]:
         cid = str(case["id"])
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", cid) or ".." in cid:
+            raise ValueError(f"Unsafe benchmark case id: {cid!r}")
         cat = str(case["category"])
         prompt = str(case["prompt"])
-        case_session = sessions_dir / f"nl_{cid}.jsonl"
+        case_session = (sessions_dir / f"nl_{cid}.jsonl").resolve()
+        if not case_session.is_relative_to(sessions_root):
+            raise ValueError(f"Case session path escapes sessions_dir: {case_session}")
         if not use_replay and case_session.exists():
             case_session.unlink()
 
